@@ -8,6 +8,10 @@ Windows x64 · Ravenfield（Unity Mono）· BepInEx 5 · v0.9.0
 
 [下载插件 ZIP](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.0/RavenfieldMemory-plugin.zip) · [安装与回退](docs/INSTALL.zh-CN.md) · [实测与 CSV](docs/benchmarks/) · [从源码构建](#build-from-source)
 
+**Verify v0.9.0 / 安装前核验**　[DLL checksum and code review guide / 校验与源码审查指南](SECURITY.md) · [VirusTotal](https://www.virustotal.com/gui/file/557ee19702929353f5db9ed0104a1b23ab2d6e3cd94fd0f6b991b578ae9c025f) · [Tagged source / 对应源码](https://github.com/yuriyuri-unoffical/RavenfieldMemory/tree/v0.9.0)
+
+Compare the extracted `RavenfieldMemory.dll` with the DLL entry in [SHA256SUMS.txt](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.0/SHA256SUMS.txt). The Workshop and GitHub ZIPs package the license files differently. 工坊与 GitHub 压缩包内的许可文件位置不同，请核对解压出的 DLL。
+
 ## 300 个 Mod，进菜单少等约 92 秒
 
 2026-12-14 插电实测。菜单测试固定 300 个 Mod、366 个 RFC。基线用同一 DLL 开启 `ObserveOnly`，优化补丁为零。首次采集耗时 **78.78 秒**，之后两次启动直接登记了 340 个包，剩余 26 个由游戏正常加载。
@@ -207,5 +211,18 @@ $env:RAVENFIELD_DIR = '<your Ravenfield directory>'
 ```
 
 Run `.\Test.ps1` without a configured game path for the synthetic tests. Pass `-Scan <mod folder>` alongside `-Game` for an optional read-only header census. To compile only, use `.\Build.ps1 -Game <directory>`. The built DLL is under build. The two ZIP archives and checksums are under dist.
+
+### Deterministic builds
+
+For a local reproducibility check, use a current checkout and Visual Studio 2022 Build Tools with Roslyn. This option was added after v0.9.0. For the published v0.9.0 DLL, follow [the original build comparison](SECURITY.md#compare-a-local-rebuild-with-the-release).
+
+```powershell
+.\Build.ps1 -Game '<your Ravenfield directory>' -Deterministic
+Get-FileHash .\build\deterministic\RavenfieldMemory.dll -Algorithm SHA256
+```
+
+The script finds Roslyn with `vswhere`. To choose a specific installation, add `-RoslynCsc '<full path to Roslyn\csc.exe>'`. Compare two clean builds in different folders with the same source, compiler and dependency bytes. Check `build/deterministic/inputs.sha256` for differences in the source, references or compiler files. Use identical line endings when comparing input lists.
+
+To build and package this variant in one step, use `.\Pack.ps1 -Deterministic -Game '<your Ravenfield directory>'`. Its archives, checksums and input list go to `dist/deterministic/`. The regular build and release files stay in their original directories.
 
 Do not attach an entire BepInEx log, local mod index or game folder to a bug report. Include the game build, loader version, aggregate counters, steps to reproduce and any sanitized errors. Review [the test protocol](docs/TESTING.md) and [current limitations](docs/STATUS.zh-CN.md).
