@@ -49,14 +49,22 @@ namespace RavenfieldMemory
         {
             var code = new List<CodeInstruction>(instructions);
             var type = typeof(ScriptedBehaviour);
-            if (code.Count != 7 || code[0].opcode != OpCodes.Ldarg_0 ||
-                !code[1].Calls(AccessTools.DeclaredMethod(type, "UpdateMonitors", Type.EmptyTypes)) ||
-                code[2].opcode != OpCodes.Ldarg_0 || code[3].opcode != OpCodes.Ldarg_0 ||
-                !code[4].LoadsField(AccessTools.DeclaredField(type, "update")) ||
-                !code[5].Calls(AccessTools.DeclaredMethod(type, "CallBuiltInMethod", new[] { typeof(LuaClass.Method) })) ||
-                code[6].opcode != OpCodes.Ret)
-                throw new InvalidOperationException();
-            code[5] = new CodeInstruction(code[5]) {
+            var invoke = AccessTools.DeclaredMethod(type, "CallBuiltInMethod", new[] { typeof(LuaClass.Method) });
+            var monitor = AccessTools.DeclaredMethod(type, "UpdateMonitors", Type.EmptyTypes);
+            var update = AccessTools.DeclaredField(type, "update");
+            if (invoke == null || invoke.IsStatic || invoke.ReturnType != typeof(void) ||
+                monitor == null || monitor.IsStatic || monitor.ReturnType != typeof(void) ||
+                update == null || update.IsStatic || update.FieldType != typeof(LuaClass.Method))
+                throw new MissingMethodException("Unexpected Lua Update signature");
+            var match = new ILMatch(code, OpCodes.Call, invoke);
+            match.Before(OpCodes.Ldfld, update);
+            match.Before(OpCodes.Ldarg_0);
+            match.Before(OpCodes.Ldarg_0);
+            match.Before(OpCodes.Call, monitor);
+            match.Before(OpCodes.Ldarg_0);
+            match.After(OpCodes.Ret);
+            match.Verify();
+            code[match.Site] = new CodeInstruction(code[match.Site]) {
                 opcode = OpCodes.Call, operand = AccessTools.DeclaredMethod(typeof(UpdateGuard), "Run")
             };
             return code;

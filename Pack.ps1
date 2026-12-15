@@ -11,14 +11,16 @@ $out = Join-Path $root 'dist'
 $buildDir = Join-Path $root 'build'
 if ($Deterministic) {
     & "$root\Build.ps1" -Deterministic -Game $Game -RoslynCsc $RoslynCsc | Out-Null
-    $out = Join-Path $out 'deterministic'
+    $out = Join-Path $out '0.9.1'
     $buildDir = Join-Path $buildDir 'deterministic'
 } elseif ($RoslynCsc -or $PSBoundParameters.ContainsKey('Game')) {
     throw 'Use -Game or -RoslynCsc with -Deterministic.'
 }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $sources = @(
-    'SECURITY.md','Verify-v0.9.0.ps1',
+    'SECURITY.md','Verify-v0.9.1.ps1','docs/WORKSHOP-0.9.1.txt',
+    'src/StartupPolicy.cs','tests/StartupChecks.cs','tests/MemoryPauseChecks.cs','tests/CatalogLoadingChecks.cs',
+    'src/ILMatch.cs','tests/UpdateGuardChecks.cs','tests/IconILChecks.cs','tests/CatalogContractChecks.cs','tests/CatalogILChecks.cs',
     'docs/benchmarks/README.md','docs/benchmarks/menu.csv','docs/benchmarks/rounds.csv','docs/INSTALL.zh-CN.md','tests/CatalogRetentionChecks.cs',
     '.gitignore','Build.ps1','Test.ps1','Pack.ps1','Summarize.ps1','Compare.ps1','MatchReport.ps1','RetentionReport.ps1','tests/RetentionReportChecks.ps1','PlayerReport.ps1','README.md','NOTICE.md',
     'docs/ROADMAP.zh-CN.md','docs/STATUS.zh-CN.md','docs/SESSIONS.zh-CN.md','docs/TESTING.md',
@@ -88,7 +90,9 @@ function Write-LocalZip {
 }
 $binary=Get-Item -LiteralPath "$buildDir\RavenfieldMemory.dll"
 if ($Deterministic) {
-    Copy-Item -LiteralPath "$buildDir\inputs.sha256" -Destination "$out\inputs.sha256" -Force
+    foreach ($item in $binary.FullName,"$buildDir\inputs.sha256","$root\Verify-v0.9.1.ps1","$root\SECURITY.md") {
+        Copy-Item -LiteralPath $item -Destination $out -Force
+    }
 }
 $files=[ordered]@{}
 foreach($relative in $sources){
@@ -100,7 +104,9 @@ $hashes=@(
     Write-LocalZip 'RavenfieldMemory-source.zip' $files
     Write-LocalZip 'RavenfieldMemory-plugin.zip' ([ordered]@{'BepInEx/plugins/RavenfieldMemory/LICENSE'=(Join-Path $root 'LICENSE');'BepInEx/plugins/RavenfieldMemory/NOTICE.md'=(Join-Path $root 'NOTICE.md');'BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll'=$binary.FullName})
     Get-FileHash -LiteralPath $binary.FullName
-    if ($Deterministic) { Get-FileHash -LiteralPath "$out\inputs.sha256" }
+    if ($Deterministic) {
+        Get-FileHash -LiteralPath "$out\inputs.sha256","$out\SECURITY.md","$out\Verify-v0.9.1.ps1"
+    }
 )
 $hashes | ForEach-Object {"$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"} | Set-Content "$out\SHA256SUMS.txt" -Encoding ASCII
 Get-Content "$out\SHA256SUMS.txt"

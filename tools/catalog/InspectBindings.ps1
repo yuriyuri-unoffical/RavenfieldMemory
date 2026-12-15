@@ -17,7 +17,7 @@ $gameAssembly = Join-Path $Game 'ravenfield_Data\Managed\Assembly-CSharp.dll'
 foreach ($file in $cecil,$gameAssembly) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing local dependency $([IO.Path]::GetFileName($file))" }
 }
-$supported = [guid]'01e42e23-7b0e-4530-876b-1f40739138ce'
+$supported = @([guid]'01e42e23-7b0e-4530-876b-1f40739138ce', [guid]'49372f45-3773-4e55-a091-fa5215583be0')
 $fields = @{
     'WeaponManager/WeaponEntry::prefab' = 'prefab'
     'WeaponManager/WeaponEntry::uiSprite' = 'uiSprite'
@@ -95,7 +95,7 @@ Add-Type -Path $cecil
 $assembly = [Mono.Cecil.AssemblyDefinition]::ReadAssembly($gameAssembly)
 try {
     $module = $assembly.MainModule
-    if ($module.Mvid -ne $supported) { throw "Unreviewed Assembly-CSharp module $($module.Mvid). Expected $supported." }
+    if ($module.Mvid -notin $supported) { throw "Unreviewed Assembly-CSharp module $($module.Mvid). Expected $supported." }
     $rows = [Collections.Generic.List[object]]::new()
     foreach ($type in $module.GetTypes()) {
         foreach ($method in $type.Methods) {

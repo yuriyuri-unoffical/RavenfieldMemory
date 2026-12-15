@@ -111,6 +111,7 @@ namespace RavenfieldMemory
                 Shutdown();
                 summary = "reload=unsupported reason=" + e.GetType().Name;
                 if (log != null) log.LogWarning(summary);
+                throw;
             }
         }
 

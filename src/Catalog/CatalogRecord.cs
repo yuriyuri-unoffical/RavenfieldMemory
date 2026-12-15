@@ -36,6 +36,10 @@ namespace RavenfieldMemory
 
         internal static void Install(Harmony harmony)
         {
+            if (providerMap == null || providerMap.IsStatic ||
+                providerMap.FieldType != typeof(Dictionary<GameObject, List<IVehicleContentProvider>>) ||
+                registerMutator == null || registerMutator.Method.IsStatic)
+                throw new MissingMemberException("Content provider registry");
             var prefix = new HarmonyMethod(typeof(CatalogRecord), "BeforeProviderAccess");
             foreach (var owner in new[] { typeof(VehicleContentMod), typeof(Variant) })
                 foreach (var slot in new[] { typeof(VehicleSlot), typeof(TurretSlot) })

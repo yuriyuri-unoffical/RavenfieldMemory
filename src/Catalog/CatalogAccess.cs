@@ -171,11 +171,13 @@ namespace RavenfieldMemory
         static IEnumerable<CodeInstruction> PickerCache(IEnumerable<CodeInstruction> instructions)
         {
             var lookup = typeof(Dictionary<GameObject, Texture2D>).GetMethod("TryGetValue");
+            int count = 0;
             foreach (var op in instructions)
             {
-                if (op.Calls(lookup)) Call(op, "TryPreview");
+                if (op.Calls(lookup)) { Call(op, "TryPreview"); count++; }
                 yield return op;
             }
+            if (count != 1) throw new MissingMethodException("Vehicle preview cache");
         }
 
         static bool TryPreview(Dictionary<GameObject, Texture2D> cache, GameObject prefab, out Texture2D texture)
@@ -194,16 +196,52 @@ namespace RavenfieldMemory
         {
             var weapon = typeof(Entry).GetField("prefab");
             var vehicle = typeof(VehicleInfo).GetField("prefab");
+            int count = 0;
             foreach (var op in instructions)
             {
-                if (op.LoadsField(weapon)) Call(op, "WeaponPrefab");
-                else if (op.LoadsField(vehicle)) Call(op, "VehiclePrefab");
+                if (op.LoadsField(weapon)) { Call(op, "WeaponPrefab"); count++; }
+                else if (op.LoadsField(vehicle)) { Call(op, "VehiclePrefab"); count++; }
                 yield return op;
             }
+            if (count == 0) throw new MissingFieldException("Expected catalog prefab access");
         }
 
         static GameObject WeaponPrefab(Entry entry) { return Weapon(entry) ? entry.prefab : null; }
         static GameObject VehiclePrefab(VehicleInfo info) { return Vehicle(info) ? info.prefab : null; }
+
+        static int Next(List<CodeInstruction> code, int i, bool allowNullJoin = false)
+        {
+            while (++i < code.Count)
+            {
+                if (code[i].blocks.Count != 0) break;
+                if (code[i].labels.Count != 0 && !(allowNullJoin && NullJoin(code, i))) break;
+                if (code[i].opcode != OpCodes.Nop) return i;
+            }
+            throw new MissingMethodException("Unexpected catalog control flow");
+        }
+
+        // info?.prefab != null joins the null and non-null paths at ldnull.
+        // Only the original null-producing branch can also feed HasVehicle.
+        static bool NullJoin(List<CodeInstruction> code, int join)
+        {
+            if (code[join].opcode != OpCodes.Ldnull || code[join].labels.Count != 1) return false;
+            Label label = code[join].labels[0];
+            int branch = -1;
+            for (int i = 0; i < code.Count; ++i)
+            {
+                var labels = code[i].operand as Label[];
+                if (labels != null && Array.IndexOf(labels, label) >= 0) return false;
+                if (!Equals(code[i].operand, label)) continue;
+                if (branch >= 0 || i >= join || (code[i].opcode != OpCodes.Br && code[i].opcode != OpCodes.Br_S))
+                    return false;
+                branch = i;
+            }
+            if (branch < 1 || code[branch].labels.Count != 0 || code[branch].blocks.Count != 0) return false;
+            int previous = branch - 1;
+            while (previous > 0 && code[previous].opcode == OpCodes.Nop &&
+                code[previous].labels.Count == 0 && code[previous].blocks.Count == 0) --previous;
+            return code[previous].opcode == OpCodes.Ldnull;
+        }
 
         // Keep config saves and name lookup cold, including the two null-conditional tests before serialization.
         static IEnumerable<CodeInstruction> ReadMetadata(IEnumerable<CodeInstruction> instructions)
@@ -217,11 +255,12 @@ namespace RavenfieldMemory
                 if (!code[i].LoadsField(field)) continue;
                 code[i].opcode = OpCodes.Nop;
                 code[i].operand = null;
-                if (code[i + 1].Calls(name)) Call(code[i + 1], "VehicleName");
-                else if (code[i + 1].opcode == OpCodes.Ldnull && code[i + 2].Calls(exists))
+                int next = Next(code, i, true);
+                if (code[next].Calls(name)) Call(code[next], "VehicleName");
+                else if (code[next].opcode == OpCodes.Ldnull && code[Next(code, next)].Calls(exists))
                 {
-                    code[i + 1].opcode = OpCodes.Nop;
-                    Call(code[i + 2], "HasVehicle");
+                    Call(code[Next(code, next)], "HasVehicle");
+                    code[next].opcode = OpCodes.Nop;
                 }
                 else throw new MissingMethodException("Unexpected vehicle serialization");
             }
@@ -233,25 +272,34 @@ namespace RavenfieldMemory
 
         // Deserialize searches only loaded GameObjects. Pass the current saved switch to the
         // final conversion so a matching cold entry joins the team without loading any RFC.
-        static IEnumerable<CodeInstruction> RestoreTeam(IEnumerable<CodeInstruction> instructions)
+        static IEnumerable<CodeInstruction> RestoreTeam(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
         {
             var code = new List<CodeInstruction>(instructions);
+            var locals = __originalMethod.GetMethodBody().LocalVariables;
             var convert = typeof(VehicleInfo).GetMethod("GetFromPrefab");
-            int replaced = 0;
+            bool vehicle = false, turret = false;
             for (int i = 0; i < code.Count; ++i)
             {
                 if (code[i].Calls(convert))
                 {
-                    var field = code[i + 4].operand as FieldInfo;
-                    if (field == null || field.Name != "type") throw new MissingFieldException("Vehicle switch type");
-                    yield return new CodeInstruction(code[i + 3].opcode, code[i + 3].operand);
-                    Call(code[i], field.DeclaringType == typeof(SerializedTeamInfo.SerializedVehicleSwitch)
-                        ? "RestoreVehicle" : "RestoreTurret");
-                    replaced++;
+                    int result = Next(code, i), team = Next(code, result), item = Next(code, team);
+                    var field = code[Next(code, item)];
+                    var local = locals[CacheRoutes.Local(code[item], false)];
+                    if (code[i].labels.Count != 0 || code[i].blocks.Count != 0 ||
+                        locals[CacheRoutes.Local(code[result], true)].LocalType != typeof(VehicleInfo) ||
+                        !code[team].IsLdloc() || field.opcode != OpCodes.Ldfld ||
+                        !Equals(field.operand, local.LocalType.GetField("type")))
+                        throw new MissingFieldException("Vehicle switch type");
+                    if (!vehicle && local.LocalType == typeof(SerializedTeamInfo.SerializedVehicleSwitch))
+                    { vehicle = true; Call(code[i], "RestoreVehicle"); }
+                    else if (!turret && local.LocalType == typeof(SerializedTeamInfo.SerializedTurretSwitch))
+                    { turret = true; Call(code[i], "RestoreTurret"); }
+                    else throw new MissingFieldException("Unexpected vehicle switch");
+                    yield return new CodeInstruction(code[item].opcode, code[item].operand);
                 }
                 yield return code[i];
             }
-            if (replaced != 2) throw new MissingMethodException("Vehicle switch lookup");
+            if (!vehicle || !turret) throw new MissingMethodException("Vehicle switch lookup");
         }
 
         static VehicleInfo RestoreVehicle(GameObject prefab, SerializedTeamInfo.SerializedVehicleSwitch item)

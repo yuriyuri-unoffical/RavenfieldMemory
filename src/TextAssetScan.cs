@@ -35,6 +35,7 @@ namespace RavenfieldMemory
             {
                 Shutdown();
                 if (logger != null) logger.LogWarning("TextAsset cleanup unavailable: " + ex.GetType().Name);
+                throw;
             }
         }
 

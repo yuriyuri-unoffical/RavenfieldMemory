@@ -34,6 +34,7 @@ namespace RavenfieldMemory
                     if (images != null) images.UnpatchSelf();
                     images = null;
                     logger.LogWarning("Map previews unchanged: " + ex.GetType().Name);
+                    throw;
                 }
             }
             if (vehicles && picker == null)
@@ -51,6 +52,7 @@ namespace RavenfieldMemory
                     if (picker != null) picker.UnpatchSelf();
                     picker = null;
                     logger.LogWarning("Vehicle picker unchanged: " + ex.GetType().Name);
+                    throw;
                 }
             }
         }

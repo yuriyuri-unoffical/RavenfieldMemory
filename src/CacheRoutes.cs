@@ -26,11 +26,27 @@ namespace RavenfieldMemory
         static int content, maps, missing, rejected, retried, reused, fast, full, audio;
         static long elapsed;
 
-        static MethodInfo MoveNext(Type parent, string iterator)
+        static MethodInfo ContentLoader(bool async)
         {
-            var type = parent.GetNestedType(iterator, BindingFlags.NonPublic);
-            if (type == null) throw new MissingMemberException();
-            return AccessTools.DeclaredMethod(type, "MoveNext", Type.EmptyTypes);
+            var method = AccessTools.DeclaredMethod(typeof(LoadModWorker), async ? "LoadContentFileAsync" : "LoadContentFile",
+                new[] { typeof(FileInfo), typeof(ModInformation) });
+            return async ? Iterator(method) : method;
+        }
+
+        static MethodInfo Iterator(MethodInfo method)
+        {
+            if (method == null || method.IsStatic || method.ReturnType != typeof(System.Collections.IEnumerator))
+                throw new MissingMethodException("Expected bundle iterator");
+            var move = AccessTools.EnumeratorMoveNext(method);
+            if (move == null || move.DeclaringType.DeclaringType != method.DeclaringType ||
+                move.IsStatic || move.ReturnType != typeof(bool) || move.GetParameters().Length != 0)
+                throw new MissingMethodException("Unknown bundle iterator");
+            return move;
+        }
+
+        static MethodInfo MapLoader()
+        {
+            return Iterator(AccessTools.DeclaredMethod(typeof(LoadingScreen), "LoadAssetBundleLevelCoroutine", Type.EmptyTypes));
         }
 
         static bool HasIndex(string folder)
@@ -53,13 +69,9 @@ namespace RavenfieldMemory
                 logger.LogInfo("No cache index found, using original bundles");
                 return;
             }
-            if (typeof(LoadModWorker).Module.ModuleVersionId != new Guid("01e42e23-7b0e-4530-876b-1f40739138ce"))
+            if (!StartupPolicy.PatchBuild(typeof(LoadModWorker).Module.ModuleVersionId))
                 throw new NotSupportedException();
-            var targets = new[] {
-                AccessTools.DeclaredMethod(typeof(LoadModWorker), "LoadContentFile", new[] { typeof(FileInfo), typeof(ModInformation) }),
-                MoveNext(typeof(LoadModWorker), "<LoadContentFileAsync>d__10"),
-                MoveNext(typeof(LoadingScreen), "<LoadAssetBundleLevelCoroutine>d__20")
-            };
+            var targets = new[] { ContentLoader(false), ContentLoader(true), MapLoader() };
             for (int i = 0; i < targets.Length; i++)
             {
                 var method = targets[i];
@@ -67,6 +79,9 @@ namespace RavenfieldMemory
                     throw new MissingMethodException();
                 var info = Harmony.GetPatchInfo(method);
                 if (info != null && info.Transpilers.Count != 0) throw new InvalidOperationException();
+                // Validate all three bodies before installing the first patch.
+                ILGenerator generator;
+                Rewrite(PatchProcessor.GetOriginalInstructions(method, out generator), method);
             }
             try
             {
@@ -85,6 +100,7 @@ namespace RavenfieldMemory
                         start = null;
                     }
                 }
+                log = logger;
                 patches = new Harmony(Owner);
                 foreach (var method in targets)
                     patches.Patch(method, prefix: start != null && method == targets[2] ?
@@ -94,29 +110,151 @@ namespace RavenfieldMemory
                 mapAhead = start != null;
                 indexRoot = Path.Combine(BepInEx.Paths.BepInExRootPath, "RavenfieldMemory", "CacheIndex");
                 directory = version;
-                log = logger;
                 logger.LogInfo("Verified bundle cache routes enabled");
             }
             catch { Shutdown(); throw; }
         }
 
-        // Replace the Unity calls only. All original paths, waits, queue
-        // accounting, bundle IDs and source registration remain in the game.
+        static void Require(bool ok)
+        {
+            if (!ok) throw new MissingMethodException("Unexpected bundle load IL");
+        }
+
+        static int Unique(List<CodeInstruction> code, Predicate<CodeInstruction> match)
+        {
+            int index = code.FindIndex(match);
+            Require(index >= 0 && index == code.FindLastIndex(match));
+            return index;
+        }
+
+        internal static int Local(CodeInstruction op, bool store)
+        {
+            Require(store ? op.IsStloc() : op.IsLdloc());
+            var local = op.operand as LocalVariableInfo;
+            if (local != null) return local.LocalIndex;
+            if (op.operand != null) return Convert.ToInt32(op.operand);
+            return op.opcode.Value - (store ? OpCodes.Stloc_0 : OpCodes.Ldloc_0).Value;
+        }
+
+        static bool Branch(CodeInstruction op, OpCode normal, OpCode small, CodeInstruction target)
+        {
+            return (op.opcode == normal || op.opcode == small) && op.operand is Label && target.labels.Contains((Label)op.operand);
+        }
+
+        static FieldInfo StoredField(CodeInstruction op, Type owner, Type type)
+        {
+            var field = op.operand as FieldInfo;
+            Require(field != null && field.DeclaringType == owner && field.FieldType == type && op.opcode == OpCodes.Stfld);
+            return field;
+        }
+
+        static void CheckResume(List<CodeInstruction> c, Type owner, int open, int read, bool map)
+        {
+            var state = AccessTools.DeclaredField(owner, "<>1__state");
+            var self = AccessTools.DeclaredField(owner, "<>4__this");
+            int capture = Unique(c, op => op.LoadsField(self));
+            int dispatch = Unique(c, op => op.opcode == OpCodes.Switch);
+            var labels = c[dispatch].operand as Label[];
+            int resume = c.FindLastIndex(read, op => op.opcode == OpCodes.Ret) + 1;
+            int receiver = open - (map ? 6 : 3);
+            Require(capture > 0 && capture + 1 < dispatch && dispatch < receiver && c[capture - 1].IsLdarg(0) &&
+                Local(c[capture + 1], true) == Local(c[receiver], false) &&
+                labels != null && resume > open + 5 && resume + 3 < read &&
+                c[resume - 3].StoresField(state) && c[resume - 2].LoadsConstant(1) &&
+                c[resume].IsLdarg(0) && c[resume + 1].LoadsConstant(-1) && c[resume + 2].StoresField(state));
+            int slot = Array.FindIndex(labels, label => c[resume].labels.Contains(label));
+            Require(slot > 0 && c[resume - 4].LoadsConstant(slot));
+        }
+
+        static void CheckContent(List<CodeInstruction> c, Type owner, int open, int read)
+        {
+            var full = typeof(FileSystemInfo).GetProperty("FullName").GetGetMethod();
+            var assign = AccessTools.DeclaredMethod(typeof(ModContentInformation), "AssignBundleID", new[] { typeof(AssetBundle) });
+            int path = c.FindIndex(op => op.Calls(full));
+            Require(path > 0 && path < open && c[path].opcode == OpCodes.Callvirt);
+            if (read < 0)
+            {
+                var describe = AccessTools.DeclaredMethod(typeof(ModContentInformation),
+                    "ContentAssetBundleOfMod", new[] { typeof(string), typeof(ModInformation) });
+                int info = Unique(c, op => op.Calls(describe));
+                Require(info > path + 2 && open > info + 1 && open + 4 < c.Count && c[path - 1].IsLdarg(1) &&
+                    Local(c[path + 1], true) == Local(c[open - 1], false) &&
+                    Local(c[info - 2], false) == Local(c[open - 1], false) && c[info - 1].IsLdarg(2) &&
+                    Local(c[open + 1], true) == Local(c[open + 3], false) &&
+                    Local(c[info + 1], true) == Local(c[open + 2], false) && c[open + 4].Calls(assign));
+                return;
+            }
+            Require(path >= 2 && open >= 3 && read >= open + 6 && read + 6 < c.Count);
+            var file = AccessTools.DeclaredField(owner, "bundleFile");
+            var source = StoredField(c[path + 1], owner, typeof(string));
+            var request = StoredField(c[open + 1], typeof(LoadModWorker), typeof(AssetBundleCreateRequest));
+            int worker = Local(c[open - 3], false);
+            Require(c[path - 2].IsLdarg(0) && c[path - 1].LoadsField(file) && file.FieldType == typeof(FileInfo) &&
+                c[open - 2].IsLdarg(0) && c[open - 1].LoadsField(source) && request.Name == "readDiskRequest" &&
+                c[open + 2].IsLdarg(0) && Local(c[open + 3], false) == worker && c[open + 4].LoadsField(request) &&
+                c[open + 5].StoresField(AccessTools.DeclaredField(owner, "<>2__current")));
+            // The worker must relinquish its disk slot before a synchronous fallback.
+            Require(c[read - 4].Calls(AccessTools.DeclaredMethod(typeof(ModManager), "ReleaseDiskRead", Type.EmptyTypes)) &&
+                c[read - 3].IsLdarg(0) && Local(c[read - 2], false) == worker && c[read - 1].LoadsField(request));
+            var result = StoredField(c[read + 1], owner, typeof(AssetBundle));
+            int ok = Unique(c, op => op.Calls(assign)) - 4;
+            Require(ok > read + 10 && c[read + 2].IsLdarg(0) && c[read + 3].LoadsField(result) &&
+                c[read + 4].opcode == OpCodes.Ldnull && c[read + 5].Calls(AccessTools.DeclaredMethod(typeof(UnityEngine.Object), "op_Equality")) &&
+                Branch(c[read + 6], OpCodes.Brfalse, OpCodes.Brfalse_S, c[ok]) &&
+                c[ok - 4].LoadsConstant((int)LoadModWorker.State.Failed) &&
+                c[ok - 3].Calls(AccessTools.DeclaredMethod(typeof(LoadModWorker), "EndJob", new[] { typeof(LoadModWorker.State) })) &&
+                c[ok - 2].LoadsConstant(0) && c[ok - 1].opcode == OpCodes.Ret && c[ok].IsLdarg(0) && c[ok + 3].LoadsField(result));
+        }
+
+        static void CheckMap(List<CodeInstruction> c, Type owner, int open, int read)
+        {
+            Require(open >= 7 && read > open + 9 && read + 5 < c.Count);
+            var entry = AccessTools.DeclaredField(typeof(LoadingScreen), "entry");
+            var name = AccessTools.DeclaredField(typeof(MapEntryData), "sceneName");
+            var level = AccessTools.DeclaredField(typeof(GameManager), "levelBundle");
+            var instance = AccessTools.DeclaredField(typeof(GameManager), "instance");
+            var request = StoredField(c[open + 1], owner, typeof(AssetBundleCreateRequest));
+            Require(c[open - 6].IsLdloc() && c[open - 5].LoadsField(entry) && c[open - 4].LoadsField(name) &&
+                Local(c[open - 3], true) == Local(c[open - 1], false) && c[open - 2].IsLdarg(0) &&
+                Branch(c[open - 7], OpCodes.Brfalse, OpCodes.Brfalse_S, c[read + 5]));
+            // The map loader polls this exact request. A different wait, branch
+            // target or field could make assetBundle block before completion.
+            var getProgress = typeof(AsyncOperation).GetProperty("progress").GetGetMethod();
+            int progress = c.FindIndex(open, op => op.Calls(getProgress));
+            Require(progress > open + 4 && progress < read - 7 &&
+                Branch(c[progress - 4], OpCodes.Br, OpCodes.Br_S, c[read - 7]) &&
+                c[progress - 1].LoadsField(request) && c[read - 7].IsLdarg(0) && c[read - 6].LoadsField(request) &&
+                c[read - 5].Calls(typeof(AsyncOperation).GetProperty("isDone").GetGetMethod()) &&
+                Branch(c[read - 4], OpCodes.Brfalse, OpCodes.Brfalse_S, c[progress - 3]) &&
+                c[read - 3].LoadsField(instance) && c[read - 2].IsLdarg(0) && c[read - 1].LoadsField(request) &&
+                c[read + 1].StoresField(level) && c[read + 2].IsLdarg(0) && c[read + 3].opcode == OpCodes.Ldnull &&
+                c[read + 4].StoresField(request) && c[read + 5].LoadsField(instance));
+        }
+
+        // Match the argument, wait and consumer around the only candidate. Use a
+        // compact view for validation, keeping the actual instructions and labels.
         internal static IEnumerable<CodeInstruction> Rewrite(IEnumerable<CodeInstruction> instructions, MethodBase original)
         {
             var code = new List<CodeInstruction>(instructions);
-            bool sync = original.DeclaringType == typeof(LoadModWorker) && original.Name == "LoadContentFile";
-            bool map = original.Equals(MoveNext(typeof(LoadingScreen), "<LoadAssetBundleLevelCoroutine>d__20"));
-            if (!sync && !map && !original.Equals(MoveNext(typeof(LoadModWorker), "<LoadContentFileAsync>d__10")))
-                throw new MissingMethodException();
-            int open = sync ? 29 : map ? 40 : 113;
-            int result = map ? 78 : 134;
+            bool sync = original.Equals(ContentLoader(false));
+            bool map = original.Equals(MapLoader());
+            Require(sync || map || original.Equals(ContentLoader(true)));
+            var body = code.FindAll(op => op.opcode != OpCodes.Nop);
             var loader = typeof(AssetBundle).GetMethod(sync ? "LoadFromFile" : "LoadFromFileAsync", new[] { typeof(string) });
             var getter = typeof(AssetBundleCreateRequest).GetProperty("assetBundle").GetGetMethod();
-            if (code.Count != (sync ? 59 : map ? 122 : 268) ||
-                code[open].opcode != OpCodes.Call || !code[open].Calls(loader) ||
-                (!sync && (code[result].opcode != OpCodes.Callvirt || !code[result].Calls(getter))))
-                throw new MissingMethodException("Unexpected bundle load IL");
+            int open = Unique(body, op => {
+                var call = op.operand as MethodInfo;
+                return call != null && call.DeclaringType == typeof(AssetBundle) &&
+                    (call.Name == "LoadFromFile" || call.Name == "LoadFromFileAsync");
+            });
+            int result = sync ? -1 : Unique(body, op => op.Calls(getter));
+            Require(body[open].opcode == OpCodes.Call && body[open].Calls(loader) &&
+                (sync ? !body.Exists(op => op.Calls(getter)) : body[result].opcode == OpCodes.Callvirt));
+            if (!sync) CheckResume(body, original.DeclaringType, open, result, map);
+            if (map) CheckMap(body, original.DeclaringType, open, result);
+            else CheckContent(body, original.DeclaringType, open, result);
+            open = code.IndexOf(body[open]);
+            if (!sync) result = code.IndexOf(body[result]);
             code[open] = new CodeInstruction(code[open]) {
                 operand = typeof(CacheRoutes).GetMethod(sync ? "OpenContent" : map ? "OpenMap" : "OpenContentAsync")
             };
@@ -658,6 +796,17 @@ namespace RavenfieldMemory
             return Complete<AssetBundle>(request, () => request.assetBundle, b => b, AssetBundle.LoadFromFile);
         }
 
+        internal static void DiscardContent(AssetBundleCreateRequest request)
+        {
+            pending.Remove(request);
+            // Never call ReadResult for an abandoned request: it may synchronously
+            // retry the original RFC after the user has returned to the menu.
+            request.completed += delegate {
+                var abandoned = request.assetBundle;
+                if (abandoned) abandoned.Unload(true);
+            };
+        }
+
         internal static string Summary()
         {
             return "Cache content=" + content + " maps=" + maps + " missing=" + missing +
@@ -670,10 +819,27 @@ namespace RavenfieldMemory
         {
             mapAhead = false;
             directory = null;
-            ClearAhead(true);
-            verified = new ConcurrentDictionary<string, Verified>(StringComparer.OrdinalIgnoreCase);
-            try { if (patches != null) patches.UnpatchSelf(); }
-            finally { patches = null; log = null; pending = new ConditionalWeakTable<object, string>(); }
+            try
+            {
+                if (patches == null) return;
+                // A failed wrapper rebuild must not strand patches on other methods.
+                foreach (var method in new List<MethodBase>(patches.GetPatchedMethods()))
+                {
+                    try { patches.Unpatch(method, HarmonyPatchType.All, Owner); }
+                    catch (Exception ex)
+                    {
+                        if (log != null) log.LogWarning("Cache unpatch " + method.Name + ": " + ex.GetType().Name);
+                    }
+                }
+            }
+            finally
+            {
+                patches = null;
+                log = null;
+                pending = new ConditionalWeakTable<object, string>();
+                verified = new ConcurrentDictionary<string, Verified>(StringComparer.OrdinalIgnoreCase);
+                ClearAhead(true);
+            }
         }
     }
 }

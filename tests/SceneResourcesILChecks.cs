@@ -1,5 +1,6 @@
 // Validate the one modified game call without starting Unity.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -30,29 +31,40 @@ static class SceneResourcesILChecks
         }
     }
 
+    static void Reject(IEnumerable<CodeInstruction> input)
+    {
+        try { SceneResources.PreviewStart(input).ToList(); }
+        catch (MissingMethodException) { return; }
+        throw new InvalidOperationException("Unsupported preview IL accepted");
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Run()
     {
         var target = AccessTools.DeclaredMethod(typeof(PreviewCamera), "Start", Type.EmptyTypes);
-        if (target.Module.ModuleVersionId != new Guid("01e42e23-7b0e-4530-876b-1f40739138ce"))
+        if (!StartupPolicy.VerifiedBuild(target.Module.ModuleVersionId))
             throw new NotSupportedException("Unknown game build");
         ILGenerator il;
         var before = PatchProcessor.GetOriginalInstructions(target, out il);
-        var after = SceneResources.PreviewStart(before).ToList();
         var add = typeof(UnityEvent<int,int>).GetMethod("AddListener");
         var helper = typeof(SceneResources).GetMethod("SubscribePreview");
-        if (after.Count != before.Count || !before[10].Calls(add) ||
-            !before.Where((c, i) => i != 10).SequenceEqual(after.Where((c, i) => i != 10)) ||
-            !after[10].Calls(helper) || after[10].opcode != OpCodes.Call)
-            throw new InvalidOperationException("Unexpected PreviewCamera.Start rewrite");
-        foreach (int i in new[] { 3, 6, 7, 8, 9, 10, 11, -1 })
+        var shifted = new List<CodeInstruction> { new CodeInstruction(OpCodes.Ldc_I4_0), new CodeInstruction(OpCodes.Pop) };
+        foreach (var c in before) { shifted.Add(new CodeInstruction(OpCodes.Nop)); shifted.Add(c); }
+        foreach (var input in new[] { before, shifted })
         {
-            var bad = i < 0 ? after : before.ToList();
-            if (i >= 0) bad[i] = new CodeInstruction(OpCodes.Nop);
-            try { SceneResources.PreviewStart(bad).ToList(); }
-            catch (MissingMethodException) { continue; }
-            throw new InvalidOperationException("Unsupported preview IL accepted");
+            var after = SceneResources.PreviewStart(input).ToList();
+            int site = input.FindIndex(c => c.Calls(add));
+            if (after.Count != input.Count || site < 0 ||
+                !input.Where((c,i) => i != site).SequenceEqual(after.Where((c,i) => i != site)) ||
+                !after[site].Calls(helper) || after[site].opcode != OpCodes.Call)
+                throw new InvalidOperationException("Unexpected PreviewCamera.Start rewrite");
+            Reject(after);
+            Reject(input.Concat(input));
         }
+        foreach (var op in before.Where(c => c.opcode != OpCodes.Nop))
+            Reject(before.Select(c => c == op ? new CodeInstruction(OpCodes.Nop) : c));
+        Reject(before.Select(c => c.opcode == OpCodes.Ldftn ? new CodeInstruction(OpCodes.Ldftn, target) : c));
+        Reject(new[] { new CodeInstruction(OpCodes.Br_S, il.DefineLabel()) }.Concat(before));
         Console.WriteLine("PASS PreviewCamera.Start call site, untouched setup and incompatible IL rejection");
     }
 }

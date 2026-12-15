@@ -52,7 +52,9 @@ static class MissingEventChecks
         var il = fn.GetILGenerator();
         var code = guard ? MissingEvent.Rewrite(original, il) : original;
         il.Emit(OpCodes.Ldarg_0);
-        foreach (var c in code.Skip(73))
+        int receiver = original.FindLastIndex(c => c.LoadsField(typeof(Destructible).GetField("onDeath")));
+        Check(receiver >= 0, "Missing event receiver");
+        foreach (var c in code.Skip(receiver + 1))
         {
             foreach (var label in c.labels) il.MarkLabel(label);
             if (c.opcode == OpCodes.Callvirt) il.Emit(c.opcode, typeof(Listener).GetMethod("Invoke"));
@@ -67,33 +69,48 @@ static class MissingEventChecks
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Dispatch(Destructible owner, DamageInfo info) { owner.onDeath.Invoke(info); }
 
-    static IEnumerable<CodeInstruction> PadAndGuard(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+    static void Reject(List<CodeInstruction> code, ILGenerator generator)
     {
-        var pad = Enumerable.Range(0,71).Select(i => new CodeInstruction(OpCodes.Nop));
-        return MissingEvent.Rewrite(pad.Concat(instructions), generator);
+        try { MissingEvent.Rewrite(code, generator).ToList(); }
+        catch (MissingMethodException) { return; }
+        throw new InvalidOperationException("Unsupported IL accepted");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Run()
     {
         var target = AccessTools.DeclaredMethod(typeof(Destructible), "Die", new[] { typeof(DamageInfo) });
-        Check(target.Module.ModuleVersionId == new Guid("01e42e23-7b0e-4530-876b-1f40739138ce"), "Unknown game build");
+        Check(StartupPolicy.VerifiedBuild(target.Module.ModuleVersionId), "Unknown game build");
         ILGenerator gen;
         var before = PatchProcessor.GetOriginalInstructions(target, out gen);
         var after = MissingEvent.Rewrite(before, gen).ToList();
-        var handler = target.GetMethodBody().ExceptionHandlingClauses.Cast<ExceptionHandlingClause>().Single();
-        Check(handler.HandlerOffset + handler.HandlerLength == 0x94 &&
-            before.Count == 76 && after.Count == 80 && before.Take(73).SequenceEqual(after.Take(73)) &&
-            before.Skip(74).SequenceEqual(after.Skip(78)) && after[77].opcode == OpCodes.Ldarg_1 &&
-            after[78].Calls(typeof(Lua.ScriptEvent<DamageInfo>).GetMethod("Invoke")), "Changed original event dispatch");
-        foreach (int i in new[] { 71, 72, 73, 74, 75, -1 })
+        int start = before.FindLastIndex(c => c.LoadsField(typeof(Destructible).GetField("onDeath"))) - 1;
+        int arg = start + 2;
+        Check(start > 0 && before[start].labels.Count != 0 &&
+            before[start - 1].blocks.Any(b => b.blockType == ExceptionBlockType.EndExceptionBlock) &&
+            before.Where(c => c.opcode == OpCodes.Leave || c.opcode == OpCodes.Leave_S)
+                .Count(c => before[start].labels.Contains((Label)c.operand)) == 2,
+            "Original exception handler must end before the dispatch");
+        Check(after.Count == before.Count + 4 && before.Take(arg).SequenceEqual(after.Take(arg)) &&
+            before.Skip(arg + 1).SequenceEqual(after.Skip(arg + 5)) && after[arg + 4].opcode == OpCodes.Ldarg_1 &&
+            after[arg + 5].Calls(typeof(Lua.ScriptEvent<DamageInfo>).GetMethod("Invoke")), "Changed original event dispatch");
+        var shifted = new[] { new CodeInstruction(OpCodes.Nop) }.Concat(before).ToList();
+        Check(MissingEvent.Rewrite(shifted, gen).Count() == shifted.Count + 4, "Shifted dispatch rejected");
+        for (int i = start; i < before.Count; ++i)
         {
-            var wrong = i < 0 ? after : before.ToList();
-            if (i >= 0) wrong[i] = new CodeInstruction(OpCodes.Nop);
-            try { MissingEvent.Rewrite(wrong, gen).ToList(); }
-            catch (MissingMethodException) { continue; }
-            throw new InvalidOperationException("Unsupported IL accepted");
+            var wrong = before.ToList();
+            wrong[i] = new CodeInstruction(OpCodes.Nop);
+            Reject(wrong, gen);
         }
+        Reject(after, gen);
+        Reject(before.Skip(arg).ToList(), gen);
+        Reject(before.Concat(before).ToList(), gen);
+        var jumped = before.Select(c => new CodeInstruction(c)).ToList();
+        jumped[arg].labels.Add(gen.DefineLabel());
+        Reject(jumped, gen);
+        var protectedTail = before.Select(c => new CodeInstruction(c)).ToList();
+        protectedTail[start].blocks.Add(new ExceptionBlock(ExceptionBlockType.BeginExceptionBlock));
+        Reject(protectedTail, gen);
 
         bool reproduced = false;
         try { Terminal(before, false)(null, default(DamageInfo)); }
@@ -115,7 +132,7 @@ static class MissingEventChecks
         var harness = new Harmony("org.ravenfield.memory.tests.event");
         try
         {
-            harness.Patch(stub, transpiler: new HarmonyMethod(typeof(MissingEventChecks), "PadAndGuard"));
+            harness.Patch(stub, transpiler: new HarmonyMethod(typeof(MissingEvent), "Rewrite"));
             Dispatch(owner, default(DamageInfo));
         }
         finally { harness.UnpatchSelf(); }

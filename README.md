@@ -1,18 +1,29 @@
-# Ravenfield Memory
+# Ravenfield Memory 0.9.1
 
-**源码公开 · 仅限非商业用途**　按 [PolyForm Noncommercial 1.0.0](LICENSE) 许可使用、修改和分享。分发时请附许可全文或链接，并保留 [署名声明](NOTICE.md)。许可仅覆盖本项目自有代码，不包含游戏、工坊内容或第三方依赖。
+## 安装前必读 / Before you install
+
+1. **平台 / Compatibility**　仅支持 Windows 64 位、Steam 正式版 Ravenfield 和 BepInEx 5。暂不支持 Beta 分支、Linux、macOS 或 RavenM 联机。<br>
+   Requires 64-bit Windows, the stable Steam build of Ravenfield and BepInEx 5. Beta branches, Linux, macOS and RavenM multiplayer are unsupported.
+2. **手动安装 / Manual install**　工坊订阅只会下载压缩包。先安装 BepInEx 5，再将 `RavenfieldMemory.dll` 放入 `BepInEx/plugins/RavenfieldMemory/`。<br>
+   Subscribing only downloads the ZIP. Install BepInEx 5, then put `RavenfieldMemory.dll` in `BepInEx/plugins/RavenfieldMemory/`.
+3. **首次启动 / First launch**　首次采集目录时，内存占用可能接近原版。8–16 GB 电脑遇到内存紧张时，可按提示安全退出，再手动重启游戏。通常第二次启动就能复用已有记录、降低内存占用。完成采集所需次数取决于可用内存和模组数量。<br>
+   Building the catalog can use about as much RAM as the unmodified game. On an 8–16 GB PC, if prompted, quit safely and relaunch the game manually. The second launch usually reuses saved entries and needs less RAM. Larger collections or limited memory may require more launches.
+4. **写入范围与卸载 / Files and removal**　插件不改写系统文件、注册表、存档或工坊 Mod 原件。卸载只需退出游戏，删除 `BepInEx/plugins/RavenfieldMemory/`。<br>
+   The plugin leaves system files, the registry, saves and original Workshop mods untouched. To uninstall, close the game and delete `BepInEx/plugins/RavenfieldMemory/`.
 
 **给装了上百个 Mod 的《战地模拟器》玩家。** 先看目录和缩略图，等选好阵容再加载模型、贴图和音频。同一阵容换图时，内存允许就直接复用上一局的资源。
 
-Windows x64 · Ravenfield（Unity Mono）· BepInEx 5 · v0.9.0
+[下载 0.9.1 插件 ZIP](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.1/RavenfieldMemory-plugin.zip) · [安装与回退](docs/INSTALL.zh-CN.md) · [已知限制](#已知限制) · [从源码构建](#build-from-source)
 
-[下载插件 ZIP](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.0/RavenfieldMemory-plugin.zip) · [安装与回退](docs/INSTALL.zh-CN.md) · [实测与 CSV](docs/benchmarks/) · [从源码构建](#build-from-source)
+**Verify v0.9.1 / 安装前核验**　[校验与源码审查指南](SECURITY.md) · [Verify-v0.9.1.ps1](Verify-v0.9.1.ps1) · [SHA256SUMS.txt](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.1/SHA256SUMS.txt) · [对应源码](https://github.com/yuriyuri-unoffical/RavenfieldMemory/tree/v0.9.1)
 
-**Verify v0.9.0 / 安装前核验**　[DLL checksum and code review guide / 校验与源码审查指南](SECURITY.md) · [VirusTotal](https://www.virustotal.com/gui/file/557ee19702929353f5db9ed0104a1b23ab2d6e3cd94fd0f6b991b578ae9c025f) · [Tagged source / 对应源码](https://github.com/yuriyuri-unoffical/RavenfieldMemory/tree/v0.9.0)
+Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with the v0.9.1 checksum list. [VirusTotal report for this DLL / 本版 DLL 扫描记录](https://www.virustotal.com/gui/file/84c11a2828ef152456ac067f1e8a9be1e34b45581f179c208499ad5b8f10615b) · 2026-12-15, 0/68. Scan results can change. 核对解压后 DLL 的哈希值。扫描仅反映当时的检测结果，无法保证安全。
 
-Compare the extracted `RavenfieldMemory.dll` with the DLL entry in [SHA256SUMS.txt](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.0/SHA256SUMS.txt). The Workshop and GitHub ZIPs package the license files differently. 工坊与 GitHub 压缩包内的许可文件位置不同，请核对解压出的 DLL。
+**源码公开 · 仅限非商业用途**　按 [PolyForm Noncommercial 1.0.0](LICENSE) 许可使用、修改和分享。分发时请附许可全文或链接，并保留 [署名声明](NOTICE.md)。许可仅覆盖本项目自有代码，不包含游戏、工坊内容或第三方依赖。
 
-## 300 个 Mod，进菜单少等约 92 秒
+## 0.9.0 历史实测 · 300 个 Mod，进菜单少等约 92 秒
+
+以下菜单和对局数据来自 [0.9.0 测试与 CSV](docs/benchmarks/)，只反映当时的版本、配置和硬件。
 
 2026-12-14 插电实测。菜单测试固定 300 个 Mod、366 个 RFC。基线用同一 DLL 开启 `ObserveOnly`，优化补丁为零。首次采集耗时 **78.78 秒**，之后两次启动直接登记了 340 个包，剩余 26 个由游戏正常加载。
 
@@ -40,35 +51,48 @@ Compare the extracted `RavenfieldMemory.dll` with the DLL entry in [SHA256SUMS.t
 1. **菜单只登记需要的信息。** 原版在进菜单前就加载启用的内容包。首次运行时，插件从游戏取得条目和缩略图。以后用文件大小、修改时间和头部摘要检查变动，新增或更新的包重新采集。遇到缺失、损坏或不支持的目录记录，交给游戏正常加载。
 2. **预览和开局时补齐资源。** 预览时加载对应模型，开局时按双方阵容和启用的变更器，最多四路并发加载。模型和脚本对象填回原来的条目，尽量保留预设和脚本已有的引用。[两阶段加载细节](docs/M2.zh-CN.md)
 3. **连局保留能复用的包。** Smart 在内存充足时保留上一局资源。换装先释放不再需要的包，再补齐新增部分。内存紧张或回菜单满 5 分钟时回收，保护当前预览。
-4. **减少重复驻留。** 工坊图标按需解码，上传后释放 CPU 副本。静态网格优化会排除碰撞等仍需读取数据的用途。可选的本地工具能增量构建 LZ4 分块缓存，并让符合条件的长音频压缩驻留。[工坊和本地 Mods 缓存步骤](docs/INSTALL.zh-CN.md#可选加速)
+4. **减少重复驻留。** 工坊图标按需解码，上传后释放 CPU 副本。静态网格优化在 0.9.1 新配置中默认关闭。手动开启后会排除碰撞等仍需读取数据的用途。可选的本地工具能增量构建 LZ4 分块缓存，并让符合条件的长音频压缩驻留。[工坊和本地 Mods 缓存步骤](docs/INSTALL.zh-CN.md#可选加速)
 5. **清理退局后仍被引用的资源。** 寻路线程结束后解除旧节点数组引用，修正 Lua 对象缓存对失效对象的判断，并处理残留的渲染纹理和重复战绩回调。[跨局内存追踪](docs/RETENTION.zh-CN.md)
 
 早期专项测试中，[地图 B 进入时间从 44.60 秒降至 12.54 秒，第三次退局失效 Lua 代理从 4,528 降至 0](docs/M1-RESULTS.zh-CN.md)。另一次[寻路清理对照](docs/RETENTION.zh-CN.md)中，第三次退局清理从 1,038 ms 降至 388 ms。这些测试的版本和配置与上面的 0.9.0 复测不同。
 
-## 快速安装
+## 首次启动与升级
 
-关闭游戏，将插件 ZIP 解压到含 `ravenfield.exe` 的游戏根目录。日常使用无需 Python。插件不改写工坊原件或存档。首次启动请等目录采集结束，再重启体验日常加载速度。
+关闭游戏，安装 BepInEx 5 x64 后，把插件 ZIP 解压到含 `ravenfield.exe` 的目录。仅保留一份 `BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll`。工坊更新后需要重新解压插件，升级保留已有配置。日常使用无需 Python。
 
-部分 Mod 或插件可能在菜单阶段直接读取资源。遇到异常时，退出游戏，在 `BepInEx/config/org.ravenfield.memory.cfg` 的 `[General]` 下设置 `ObserveOnly = true`，重启对照。卸载时移走 `BepInEx/plugins/RavenfieldMemory` 即可，派生缓存可单独清理。
+- **采集目录时**，`Indexing new mods` 表示插件正在登记新包。若出现 `Loading paused`，下次启动仍可复用已写入的目录记录。选择 `Quit Safely & Restart (Recommended)` 只会退出游戏，请从 Steam 手动重新启动。也可以释放内存，等待队列自动恢复。`Continue Anyway` 只跳过本次暂停，内存不足时继续加载可能导致卡死或崩溃。
+- **已有配置时**，检查 `BepInEx/config/org.ravenfield.memory.cfg`。0.9.1 的新配置在 `[Memory]` 下默认使用 `ReleaseStaticMeshes = false`。旧版若已设为 `true`，升级会保留该值。若某些 Mod 需要读取网格顶点，可改为 `false` 后重启。
+- **开局失败时**，记录 `Failed to load` 后的文件名和原因，点 `Close` 返回菜单。若已标记该包交给游戏原生加载，请重启游戏。若标记写入失败或问题反复出现，将 `[Loading]` 下的 `TwoStageLoading` 改为 `false` 并重启。
 
+## 已知限制
 
-下表是新配置的默认值。升级会保留已有设置。已安装本地分块缓存时，首次生成配置会自动打开 `BundleCache` 和 `VerifyAhead`。
+- 首次采集、模组更新或遇到不适合按需加载的包时，仍需游戏正常加载资源。内存保护只能暂停新的加载请求，无法保证所有模组组合都能在当前内存下运行。若多次重启仍停在同一处，请减少启用的模组。
+- 暂不支持 RavenM 联机。检测到 RavenM 时，插件仅在本次运行中关闭 `TwoStageLoading`，不会因此停用其他独立优化。
+- 进入主菜单后，如果看到降级提示，请查看原因。点右上角的 `X` 可手动关闭，提示也会在约 12 秒后自动消失。详情见 `BepInEx/LogOutput.log`。若启动时无法写入 `BepInEx/RavenfieldMemory/Catalog/`，插件会停用两阶段加载。
+- 部分 Mod 或插件会在菜单阶段直接读取资源。可先关闭 `TwoStageLoading`。若要停用全部优化，在 `[General]` 下设置 `ObserveOnly = true` 后重启。
 
 [0.6.0 连局实测、开关与回退](docs/RETENTION.zh-CN.md) · [0.5.1 安装缓存与回退](docs/M1.zh-CN.md) · [大库和真实对阵实测](docs/M1-RESULTS.zh-CN.md) · [0.9.0 两阶段加载](docs/M2.zh-CN.md) · [0.4.1 连局与兼容性](docs/M0-041.zh-CN.md) · [Shader 实验](docs/SHADERS.zh-CN.md) · [全库普查与首轮 M0 验收](docs/M0.zh-CN.md) · [复现资产普查](tools/census/README.zh-CN.md) · [0.3.0 退局与脚本保护](docs/SCRIPTS.zh-CN.md) · [0.2.0 连局与重载实测](docs/SESSIONS.zh-CN.md) · [优化路线](docs/ROADMAP.zh-CN.md) · [已验证结果与局限](docs/STATUS.zh-CN.md) · [测试协议](docs/TESTING.md)
 
 ## 运行与停用
 
-适用范围为 Windows x64、Unity Mono 版 Ravenfield、BepInEx 5.x。行为补丁核验 Unity 2020.3.49f1、Assembly-CSharp 模块标识及 BepInEx 主版本。实测环境使用 BepInEx 5.4.23.5。未核验的游戏版本在插件成功加载后仅做进程采样。
+0.9.1 默认支持两份已核验的 Assembly-CSharp，旧版 MVID 以 `01e42e23` 开头，Steam 正式版 27380233 以 `49372f45` 开头。两版都无需修改配置。插件核对完整 MVID、Unity 2020.3.49f1、Windows x64 与 BepInEx 5。仅当 BepInEx 成功加载插件时才能显示降级提示。
+
+**Future Steam updates**  Both reviewed builds work with the defaults. Unknown builds are inactive by default. On the same Unity version, advanced users can try `[General]` → `AllowUnverifiedBuild = true` and restart. Compatibility mode checks patch targets, skips incompatible modules and uses a separate catalog per unverified build. The first scan can use more RAM. Check `BepInEx/LogOutput.log` for skipped modules. If problems occur, reset the option to `false` and restart.
 
 1. 先关闭游戏。若曾安装 RF Load Guard、RF Pooled 等旧实验版，请先移出插件目录并备份。检测到旧版插件 ID 时本插件只观察。请勿将其他插件或游戏文件一起删除。
 2. 将插件 ZIP 解压到已装 BepInEx 的游戏根目录，得到 `BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll`。按平常方式启动。无需复制作者的工坊内容、缓存、配置或测试程序。
 3. 首次运行后可以查看 `BepInEx/LogOutput.log` 中的 Ravenfield Memory 行。正常开启图标优化会出现 `Icons release=True defer=True`。若显示 `No patches` 或 `Icon hooks unavailable`，先核对版本与补丁冲突。
-4. 更改 `BepInEx/config/org.ravenfield.memory.cfg` 后重启。若有图标或兼容问题，先开启 ObserveOnly，用相同 Mod 集合重试。完全停用只需退出游戏，把本插件文件夹移出 plugins。
+4. 更改 `BepInEx/config/org.ravenfield.memory.cfg` 后重启。若有图标或兼容问题，可用 ObserveOnly 排查。完全停用只需退出游戏，把本插件文件夹移出 plugins。
 5. 本插件不改变订阅、启用项、存档和原始文件。读取像素的其他插件可能依赖图标保留 CPU 副本，或者要求启动时图标已经可用。需要在登记阶段读像素时，关闭 OnDemand 和 ReleaseCpuCopy 两项，或启用 ObserveOnly。只关闭 ReleaseCpuCopy 仍会延迟取图。浏览大量图片后部分贴图仍会留在内存。
+
+## 0.9.1 配置默认值
+
+下表是新配置的默认值。升级会保留已有设置。已安装本地分块缓存时，首次生成配置会自动打开 `BundleCache` 和 `VerifyAhead`。
 
 | Section / Key | 默认 | 行为 |
 |---|---|---|
 | General / ObserveOnly | false | 打开后不安装任何行为补丁，适合建立同一台电脑的对照 |
+| General / AllowUnverifiedBuild | false | 同一 Unity 版本遇到新 MVID 时，可手动试用有限兼容模式。按模块检查，失败跳过，目录单独采集。[适用范围与回退](docs/INSTALL.zh-CN.md#后续游戏热修) |
 | Diagnostics / Monitor | true | 本地记录启动、内容加载、菜单、对局阶段的内存数值 |
 | Diagnostics / MatchHistory | false | 在已核验版本记录每局 Update 间隔分位数、慢帧计数和内存。独立于 Monitor、WriteCsv，纯观察模式也能用 |
 | Diagnostics / WriteCsv | false | 约每 250 毫秒记录一次，要求 Monitor 已开启。每次启动产生独立文件，长期使用请按需关闭 |
@@ -79,10 +103,10 @@ Compare the extracted `RavenfieldMemory.dll` with the DLL entry in [SHA256SUMS.t
 | Experimental / TrimPathReferences | true | 清除闲置连接数组中已销毁节点的引用，保留数组与活动节点 |
 | Experimental / TrimEventReferences | true | 退局后尝试释放已脱离且脚本已死亡的最后调用记录，不重置脚本环境 |
 | Experimental / CollectOnMenu | false | 退局在菜单稳定后执行一次托管 GC，可能产生明显停顿 |
-| Loading / TwoStageLoading | true | 从游戏登记结果生成本地目录，后续按需加载对应 RFC |
+| Loading / TwoStageLoading | true | 按包建立本地目录，后续按需加载。检测到 RavenM 时本次运行自动停用此项 |
 | Loading / ReleasePolicy | Smart | 仅在物理可用内存至少 3072 MiB、提交余量至少 4096 MiB 时保留上局资源。菜单停留五分钟后释放。Always 在退回稳定菜单后释放全部非预览包 |
 | Loading / StrictFullHash | false | 打开后每次启动首次使用缓存时计算完整 SHA-256。默认核验长度、UTC 时间、UnityFS 文件头与块表指纹 |
-| Memory / ReleaseStaticMeshes | true | 回填后释放纯渲染网格的 CPU 副本。如有脚本需读顶点，可关闭后重启 |
+| Memory / ReleaseStaticMeshes | false | 开启后，回填时释放纯渲染网格的 CPU 副本。依赖读取顶点的脚本可能受影响 |
 | Loading / VerifyMapsAhead | true | BundleCache 与 VerifyAhead 同时开启时，在后台校验一张选中的自定义地图，加载协程逐帧等待 |
 | Diagnostics / AssetCensus | false | 需要 Monitor。菜单和对局稳定后扫描资产数量、可读性和运行时大小。会干扰计时，单独测量 |
 | Fixes / ObjectCache | true | 修正原有 Lua 清理器读取的键字段，保留原清理周期和弱引用判断 |
@@ -105,10 +129,10 @@ Compare the extracted `RavenfieldMemory.dll` with the DLL entry in [SHA256SUMS.t
 | Loading / BundleCache | 缓存目录存在时开启 | 加载已核验的本地 RFC、RFL 缓存，自动安装同名冲突检查 |
 | Loading / CacheRoot | 空 | 默认 BepInEx/RavenfieldMemory/Cache，可指定绝对路径 |
 | Loading / VerifyAhead | 缓存目录存在时开启 | 需打开缓存。提前核验最多四个内容包，期间短暂阻止写入 |
-| Loading / DynamicAdmission | false | 在原队列出队前按实时物理内存和提交余量限流，内存不足时暂停并提示 |
+| Loading / DynamicAdmission | false | 设为 true 时强制启用队列内存保护。开启 TwoStageLoading 时，首次建目录的首个队列、物理内存总量 ≤ 20 GiB 的电脑以及至少含 8 个待采集新包的队列都会自动启用保护 |
 | Loading / ReserveMiB | 1536 | 提交余量保留值，另计下一包估值 |
 | Loading / FreePhysicalMiB | 1536 | 可用物理内存保留值 |
-| Experimental / InflightMiB | 0 | 按游戏请求顺序读取 UnityFS 块表，限制同时在途的估算解包量。0 表示没有手动预算，动态模式下采用 256 MiB。未知或超大文件会独占放行。该值不是整个进程的 RAM 上限 |
+| Experimental / InflightMiB | 0 | 按游戏请求顺序读取 UnityFS 块表，限制同时在途的估算解包量。0 表示没有手动预算，内存保护启用时采用 256 MiB。未知或超大文件会独占放行。该值不是整个进程的 RAM 上限 |
 
 ## 连续开几局后变卡
 
@@ -202,27 +226,27 @@ RetireChangedSelection 允许跨选择核对，在整个项目进出选择时保
 
 ## Build from source
 
-Use Windows PowerShell or PowerShell 7 with .NET Framework 4.x and a local Mono game installation. Supply your own Ravenfield directory containing BepInEx 5. The compiler references the installed assemblies without copying them. No downloads or deployment steps are performed.
+Use Windows PowerShell or PowerShell 7 with .NET Framework 4.x, Visual Studio 2022 Build Tools (Roslyn), and the stable 64-bit Steam game with BepInEx 5 installed. Run these commands in the extracted v0.9.1 source directory. The build references local game assemblies without copying them. It does not download or install files into the game.
 
 ```powershell
 $env:RAVENFIELD_DIR = '<your Ravenfield directory>'
 .\Test.ps1 -Game $env:RAVENFIELD_DIR
-.\Pack.ps1
+.\Pack.ps1 -Deterministic -Game $env:RAVENFIELD_DIR
 ```
 
-Run `.\Test.ps1` without a configured game path for the synthetic tests. Pass `-Scan <mod folder>` alongside `-Game` for an optional read-only header census. To compile only, use `.\Build.ps1 -Game <directory>`. The built DLL is under build. The two ZIP archives and checksums are under dist.
+The v0.9.1 release archives and checksums go to `dist/0.9.1/`. Use [Verify-v0.9.1.ps1](Verify-v0.9.1.ps1) with the [verification guide](SECURITY.md) to check the extracted release DLL.
+
+Run `.\Test.ps1` without a configured game path for the synthetic tests. Pass `-Scan <mod folder>` alongside `-Game` for an optional read-only header census. To compile only, use `.\Build.ps1 -Game '<your Ravenfield directory>'`. The built DLL is under `build/`.
 
 ### Deterministic builds
 
-For a local reproducibility check, use a current checkout and Visual Studio 2022 Build Tools with Roslyn. This option was added after v0.9.0. For the published v0.9.0 DLL, follow [the original build comparison](SECURITY.md#compare-a-local-rebuild-with-the-release).
+For a local reproducibility check, run the following commands in two clean copies of the same source with identical line endings, compiler and dependency bytes.
 
 ```powershell
 .\Build.ps1 -Game '<your Ravenfield directory>' -Deterministic
 Get-FileHash .\build\deterministic\RavenfieldMemory.dll -Algorithm SHA256
 ```
 
-The script finds Roslyn with `vswhere`. To choose a specific installation, add `-RoslynCsc '<full path to Roslyn\csc.exe>'`. Compare two clean builds in different folders with the same source, compiler and dependency bytes. Check `build/deterministic/inputs.sha256` for differences in the source, references or compiler files. Use identical line endings when comparing input lists.
+The script finds Roslyn with `vswhere`. To choose a specific installation, add `-RoslynCsc '<full path to Roslyn\csc.exe>'`. Compare the two DLL hashes. Check `build/deterministic/inputs.sha256` for differences in source, references and compiler files.
 
-To build and package this variant in one step, use `.\Pack.ps1 -Deterministic -Game '<your Ravenfield directory>'`. Its archives, checksums and input list go to `dist/deterministic/`. The regular build and release files stay in their original directories.
-
-Do not attach an entire BepInEx log, local mod index or game folder to a bug report. Include the game build, loader version, aggregate counters, steps to reproduce and any sanitized errors. Review [the test protocol](docs/TESTING.md) and [current limitations](docs/STATUS.zh-CN.md).
+Do not attach an entire BepInEx log, local mod index or game folder to a bug report. Include the game build, loader version, aggregate counters, what happened and any sanitized errors. Review [the test protocol](docs/TESTING.md) and [known limitations](#已知限制).

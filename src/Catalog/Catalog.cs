@@ -29,6 +29,7 @@ namespace RavenfieldMemory
         static ManualLogSource log;
         static Package registering;
         static int harvested, hot, failed, loaded, conflicts;
+        internal static bool Indexing { get; private set; }
 
         internal static void Install(Plugin owner, ManualLogSource logger, ReleasePolicy policy, bool meshes)
         {
@@ -89,7 +90,11 @@ namespace RavenfieldMemory
             try
             {
                 string key = CatalogStore.Key(file);
-                if (!CatalogStore.Exists(key)) return false;
+                if (!CatalogStore.Exists(key))
+                {
+                    if (CatalogStore.NeedsIndex(key)) Indexing = true;
+                    return false;
+                }
                 // Unity rejects two open bundles with a common internal CAB name.
                 // Keep just one cold. The native worker loads and closes the other
                 // copy now, preserving the distinct ModInformation and entry objects.
@@ -152,12 +157,14 @@ namespace RavenfieldMemory
             catch (Exception ex)
             {
                 ++hot;
+                if (ex is UnauthorizedAccessException) host.NotifyCatalogDenied();
                 if (++failed <= 3) log.LogWarning("Catalog kept RFC hot: " + ex.Message);
             }
         }
 
         static void Ready()
         {
+            Indexing = false;
             int rows = 0;
             foreach (var p in packages) rows += p.Record.Vehicles.Length;
             log.LogInfo("Catalog ready cold=" + packages.Count + " harvested=" + harvested + " hot=" + hot +
@@ -236,6 +243,8 @@ namespace RavenfieldMemory
 
         static void Clear()
         {
+            CancelLoad();
+            Indexing = false;
             keepUntil = 0;
             deferred.Clear();
             CatalogPreview.Clear();
@@ -259,6 +268,8 @@ namespace RavenfieldMemory
 
         internal static void Remove()
         {
+            CancelLoad();
+            Indexing = false;
             deferred.Clear();
             CacheRoutes.SkipPrefetch = null;
             CatalogPreview.Clear();
@@ -297,16 +308,6 @@ namespace RavenfieldMemory
                     return false;
                 }
                 finally { busy = false; }
-            }
-
-            void Fail(AssetBundle opened, Exception ex)
-            {
-                log.LogError("Catalog hydrate failed: " + System.IO.Path.GetFileName(Path) + " " + ex);
-                invalid = true;
-                Unbind();
-                if (opened) opened.Unload(true);
-                try { CatalogStore.MarkHot(Key); }
-                catch (IOException) { }
             }
 
             void Finish(AssetBundle opened, GameObject root)

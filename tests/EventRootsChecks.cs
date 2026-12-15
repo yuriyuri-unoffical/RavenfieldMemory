@@ -70,7 +70,7 @@ static class EventRootsChecks
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Run()
     {
-        Check(typeof(ScriptEvent).Module.ModuleVersionId == new Guid("01e42e23-7b0e-4530-876b-1f40739138ce"),
+        Check(StartupPolicy.VerifiedBuild(typeof(ScriptEvent).Module.ModuleVersionId),
             "Unknown Assembly-CSharp");
         Expect(EventRoots.Capture(false), "evOk=0 evTrimmed=0");
         var vm = Wrapper<RavenscriptManager>(true);

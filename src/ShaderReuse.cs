@@ -149,7 +149,7 @@ namespace RavenfieldMemory
             if (patches != null) return;
             try
             {
-                if (typeof(ModManager).Module.ModuleVersionId != new Guid("01e42e23-7b0e-4530-876b-1f40739138ce"))
+                if (!StartupPolicy.VerifiedBuild(typeof(ModManager).Module.ModuleVersionId))
                     throw new NotSupportedException();
                 var type = typeof(ModContextPrefabVisitor);
                 var method = AccessTools.DeclaredMethod(type, "OnPrefabGameObjectVisited", new[] { typeof(GameObject) });

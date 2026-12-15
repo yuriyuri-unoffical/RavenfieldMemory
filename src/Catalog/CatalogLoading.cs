@@ -13,21 +13,52 @@ namespace RavenfieldMemory
     {
         const int Parallelism = 4;
         static Plugin host;
+        static IEnumerator activeLoad;
+        static string loadFailure;
         static bool resuming;
         static int completed, total;
         internal static bool Loading { get; private set; }
 
         internal static void DrawProgress()
         {
+            if (!Loading && loadFailure == null) return;
             GUI.depth = -100;
-            GUI.Box(new Rect((Screen.width - 240) / 2, Screen.height - 85, 240, 36),
-                "Loading mods " + completed + "/" + total + "...");
+            if (Loading)
+            {
+                GUI.Box(new Rect((Screen.width - 240) / 2, Screen.height - 85, 240, 36),
+                    "Loading mods " + completed + "/" + total + "...");
+                return;
+            }
+            var style = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = false };
+            float width = Math.Min(540, Screen.width - 24);
+            if (width < 140) return;
+            float height = style.CalcHeight(new GUIContent(loadFailure), width - 32) + 86;
+            float x = (Screen.width - width) / 2, y = (Screen.height - height) / 2;
+            GUI.Box(new Rect(x, y, width, height), "Ravenfield Memory");
+            GUI.Label(new Rect(x + 16, y + 28, width - 32, height - 80), loadFailure, style);
+            if (GUI.Button(new Rect((Screen.width - 100) / 2, y + height - 40, 100, 28), "Close"))
+                loadFailure = null;
+        }
+
+        internal static void CancelLoad()
+        {
+            // Unity can stop coroutines without disposing the suspended iterator.
+            if (activeLoad != null) ((IDisposable)activeLoad).Dispose();
+            activeLoad = null;
+            loadFailure = null;
+        }
+
+        static void Restore(Action action)
+        {
+            try { action(); }
+            catch (Exception ex) { log.LogWarning("Catalog cleanup: " + ex.GetType().Name); }
         }
 
         internal static bool StartLevel(MapEntryData map, GameModeParameters options)
         {
             if (resuming || packages.Count == 0) return true;
             if (Loading) return false;
+            loadFailure = null;
             var timer = Stopwatch.StartNew();
             meshesReleased = 0;
             var game = GameManager.instance.gameInfo;
@@ -53,7 +84,8 @@ namespace RavenfieldMemory
                 log.LogInfo("Catalog start hydrated=0 resident=" + loaded + " ms=" + timer.ElapsedMilliseconds);
                 return true;
             }
-            host.StartCoroutine(LoadLevel(map, options, selected, timer));
+            activeLoad = LoadLevel(map, options, selected, timer);
+            host.StartCoroutine(activeLoad);
             return false;
         }
 
@@ -64,8 +96,8 @@ namespace RavenfieldMemory
             int uploadBuffer = QualitySettings.asyncUploadBufferSize;
             uint cache = AssetBundle.memoryBudgetKB;
             var input = EventSystem.current;
-            bool pauseInput = input && input.enabled;
-            bool success = true;
+            var running = new List<Package>(Parallelism);
+            bool success = false;
             long last = 0, maxFrame = 0, work = 0;
             int start = loaded;
             total = selected.Count;
@@ -73,18 +105,17 @@ namespace RavenfieldMemory
             Loading = true;
             try
             {
-                if (pauseInput) input.enabled = false;
+                if (input) input.enabled = false;
                 SetCache(Math.Max(cache, 128u * 1024));
                 Application.backgroundLoadingPriority = UnityEngine.ThreadPriority.High;
                 QualitySettings.asyncUploadTimeSlice = Math.Max(uploadTime, 16);
                 QualitySettings.asyncUploadBufferSize = Math.Max(uploadBuffer, 64);
                 CacheRoutes.ClearAhead(true);
                 var queue = new Queue<Package>(selected.OrderByDescending(p => p.Size));
-                var running = new List<Package>(Parallelism);
-                while (running.Count > 0 || (success && queue.Count > 0))
+                while (running.Count > 0 || queue.Count > 0)
                 {
                     long begin = timer.ElapsedTicks;
-                    while (success && running.Count < Parallelism && queue.Count > 0)
+                    while (running.Count < Parallelism && queue.Count > 0)
                     {
                         var p = queue.Dequeue();
                         if (p.Resident) { ++completed; continue; }
@@ -106,9 +137,13 @@ namespace RavenfieldMemory
                     {
                         var p = running[i];
                         if (!p.Poll()) continue;
-                        if (p.Resident) ++completed;
-                        else success = false;
                         running.RemoveAt(i);
+                        if (!p.Resident)
+                        {
+                            loadFailure = p.Failure;
+                            yield break;
+                        }
+                        ++completed;
                         if ((timer.ElapsedTicks - begin) * 1000 > Stopwatch.Frequency * 12) break;
                     }
                     work += timer.ElapsedTicks - begin;
@@ -117,24 +152,34 @@ namespace RavenfieldMemory
                     last = now;
                     yield return null;
                 }
+                success = true;
             }
             finally
             {
-                Application.backgroundLoadingPriority = priority;
-                CacheRoutes.ClearAhead(true);
-                SetCache(cache);
-                QualitySettings.asyncUploadTimeSlice = uploadTime;
-                QualitySettings.asyncUploadBufferSize = uploadBuffer;
-                if (pauseInput && input) input.enabled = true;
+                activeLoad = null;
                 Loading = false;
+                // Disabling the original removes it from EventSystem.current. Restore
+                // both if Unity replaced the scene while a request was outstanding.
+                Restore(delegate { if (input) input.enabled = true; });
+                Restore(delegate { if (EventSystem.current) EventSystem.current.enabled = true; });
+                Restore(delegate { CacheRoutes.ClearAhead(true); });
+                Restore(delegate { Application.backgroundLoadingPriority = priority; });
+                Restore(delegate { SetCache(cache); });
+                Restore(delegate { QualitySettings.asyncUploadTimeSlice = uploadTime; });
+                Restore(delegate { QualitySettings.asyncUploadBufferSize = uploadBuffer; });
+                if (!success)
+                {
+                    foreach (var p in running) Restore(p.CancelRequest);
+                    Restore(CancelSelection);
+                }
             }
             log.LogInfo("Catalog start hydrated=" + (loaded - start) + " resident=" + loaded +
                 " selected=" + total + " ms=" + timer.ElapsedMilliseconds + " maxFrameMs=" + maxFrame +
                 " mainMs=" + work * 1000 / Stopwatch.Frequency + " meshesReleased=" + meshesReleased);
             log.LogInfo(CacheRoutes.Summary());
-            if (!success) { CancelSelection(); yield break; }
             resuming = true;
             try { GameManager.StartLevel(map, options); }
+            catch { CacheRoutes.ClearAhead(true); throw; }
             finally { resuming = false; }
         }
 
@@ -153,6 +198,59 @@ namespace RavenfieldMemory
             AssetBundleCreateRequest open;
             AssetBundleRequest root;
             AssetBundle pending;
+            internal string Failure { get; private set; }
+
+            static string Reason(Exception ex)
+            {
+                if (ex is FileNotFoundException || ex is DirectoryNotFoundException) return "file not found";
+                if (ex is UnauthorizedAccessException) return "access denied";
+                if (ex is InvalidDataException || (ex is IOException &&
+                    (ex.Message.StartsWith("RFC ") || ex.Message.StartsWith("Cannot ")))) return ex.Message;
+                if (ex is IOException) return "file locked or unreadable";
+                if (ex is IndexOutOfRangeException || ex is NullReferenceException) return "unexpected RFC layout";
+                return ex.GetType().Name;
+            }
+
+            void Fail(AssetBundle opened, Exception ex)
+            {
+                invalid = true;
+                string message = "Failed to load " + System.IO.Path.GetFileName(Path) + " (" + Reason(ex) + ").";
+                log.LogError("Catalog hydrate failed: " + message + " " + ex);
+                Restore(Unbind);
+                if (opened) Restore(delegate { opened.Unload(true); });
+                try
+                {
+                    CatalogStore.MarkHot(Key);
+                    Failure = message + " It has been marked for native loading \u2014 please restart Ravenfield, or disable TwoStageLoading in config.";
+                }
+                catch (Exception mark)
+                {
+                    Failure = message + " Could not save the native loading flag. Please disable TwoStageLoading in config and restart Ravenfield.";
+                    log.LogWarning("Catalog fallback unavailable: " + mark.GetType().Name);
+                    if (mark is UnauthorizedAccessException) host.NotifyCatalogDenied();
+                }
+            }
+
+            internal void CancelRequest()
+            {
+                // Unity requests cannot be cancelled. Release the result only once
+                // Unity finishes, without blocking a frame or retrying a stale RFC.
+                var read = open;
+                var asset = root;
+                var staged = pending;
+                ResetRequest();
+                if (asset != null) asset.completed += delegate { if (staged) staged.Unload(true); };
+                else if (staged) staged.Unload(true);
+                else if (read != null) CacheRoutes.DiscardContent(read);
+            }
+
+            void ResetRequest()
+            {
+                busy = false;
+                pending = null;
+                open = null;
+                root = null;
+            }
 
             // Poll Unity only on its main thread. Never access .assetBundle or
             // .asset before completion, as both getters can block the frame.
@@ -172,6 +270,7 @@ namespace RavenfieldMemory
                     }
                     if (!open.isDone) return false;
                     pending = CacheRoutes.ReadResult(open);
+                    open = null;
                     if (!pending) throw new IOException("Cannot open RFC");
                     root = pending.LoadAssetAsync<GameObject>(pending.GetAllAssetNames()[0]);
                     if (root == null) throw new IOException("Cannot start prefab request");
@@ -182,20 +281,16 @@ namespace RavenfieldMemory
 
             internal bool Poll()
             {
-                if (!invalid && !bundle && (root == null || !root.isDone)) return false;
-                try
+                if (!invalid && !bundle)
                 {
-                    if (invalid || bundle) return true;
-                    Finish(pending, (GameObject)root.asset);
+                    try
+                    {
+                        if (root == null || !root.isDone) return false;
+                        Finish(pending, (GameObject)root.asset);
+                    }
+                    catch (Exception ex) { Fail(pending, ex); }
                 }
-                catch (Exception ex) { Fail(pending, ex); }
-                finally
-                {
-                    busy = false;
-                    pending = null;
-                    open = null;
-                    root = null;
-                }
+                ResetRequest();
                 return true;
             }
         }

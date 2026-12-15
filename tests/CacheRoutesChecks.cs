@@ -38,12 +38,13 @@ static class CacheRoutesChecks
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Run(string[] args)
     {
-        Check(typeof(LoadModWorker).Module.ModuleVersionId == new Guid("01e42e23-7b0e-4530-876b-1f40739138ce"), "Unknown game build");
-        VerifyIL(AccessTools.DeclaredMethod(typeof(LoadModWorker), "LoadContentFile"), "OpenContent");
-        VerifyIL(AccessTools.DeclaredMethod(typeof(LoadModWorker).GetNestedType("<LoadContentFileAsync>d__10",
-            BindingFlags.NonPublic), "MoveNext"), "OpenContentAsync");
-        VerifyIL(AccessTools.DeclaredMethod(typeof(LoadingScreen).GetNestedType("<LoadAssetBundleLevelCoroutine>d__20",
-            BindingFlags.NonPublic), "MoveNext"), "OpenMap");
+        Check(StartupPolicy.VerifiedBuild(typeof(LoadModWorker).Module.ModuleVersionId), "Unknown game build");
+        var argsTypes = new[] { typeof(FileInfo), typeof(ModInformation) };
+        VerifyIL(AccessTools.DeclaredMethod(typeof(LoadModWorker), "LoadContentFile", argsTypes), "OpenContent");
+        VerifyIL(AccessTools.EnumeratorMoveNext(AccessTools.DeclaredMethod(typeof(LoadModWorker), "LoadContentFileAsync",
+            argsTypes)), "OpenContentAsync");
+        VerifyIL(MapLoader(), "OpenMap");
+        TestRollback();
         string parent = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         string dir = Path.Combine(parent, "cache test " + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -64,10 +65,40 @@ static class CacheRoutesChecks
         }
     }
 
+    static MethodInfo MapLoader()
+    {
+        return AccessTools.EnumeratorMoveNext(AccessTools.DeclaredMethod(typeof(LoadingScreen),
+            "LoadAssetBundleLevelCoroutine", Type.EmptyTypes));
+    }
+
+    static void Reject(MethodInfo method, List<CodeInstruction> bad, string reason)
+    {
+        try { CacheRoutes.Rewrite(bad, method).ToList(); }
+        catch (MissingMethodException) { return; }
+        throw new InvalidOperationException("Cache accepted " + reason + " in " + method.DeclaringType);
+    }
+
     static void VerifyIL(MethodInfo method, string replacement)
     {
         ILGenerator il;
         var before = PatchProcessor.GetOriginalInstructions(method, out il);
+        CheckRewrite(method, replacement, before);
+        var shifted = new List<CodeInstruction> { new CodeInstruction(OpCodes.Nop) };
+        foreach (var original in before)
+        {
+            var op = new CodeInstruction(original);
+            if (op.opcode == OpCodes.Brfalse) op.opcode = OpCodes.Brfalse_S;
+            else if (op.opcode == OpCodes.Brfalse_S) op.opcode = OpCodes.Brfalse;
+            else if (op.opcode == OpCodes.Br) op.opcode = OpCodes.Br_S;
+            else if (op.opcode == OpCodes.Br_S) op.opcode = OpCodes.Br;
+            if (op.opcode == OpCodes.Call || op.opcode == OpCodes.Callvirt) shifted.Add(new CodeInstruction(OpCodes.Nop));
+            shifted.Add(op);
+        }
+        CheckRewrite(method, replacement, shifted);
+    }
+
+    static void CheckRewrite(MethodInfo method, string replacement, List<CodeInstruction> before)
+    {
         var after = CacheRoutes.Rewrite(before, method).ToList();
         bool async = replacement != "OpenContent";
         int open = before.FindIndex(c => c.Calls(typeof(AssetBundle).GetMethod(
@@ -80,16 +111,40 @@ static class CacheRoutesChecks
             Check(after[result].Calls(typeof(CacheRoutes).GetMethod("ReadResult")), "Missing async fallback");
             changed.Add(result);
         }
-        Check(before.Count == after.Count && before.Where((c,i) => !changed.Contains(i)).All(c => after.Contains(c)),
-            "Other instructions changed");
-        foreach (int i in changed.Concat(new[] { -1 }))
+        Check(before.Count == after.Count && before.Select((c, i) => changed.Contains(i) ?
+            c.labels.SequenceEqual(after[i].labels) && c.blocks.SequenceEqual(after[i].blocks) :
+            ReferenceEquals(c, after[i])).All(ok => ok), "Other instructions changed");
+        Reject(method, after, "already patched calls");
+        foreach (int i in changed)
         {
-            var bad = i < 0 ? after : before.ToList();
-            if (i >= 0) bad[i] = new CodeInstruction(OpCodes.Nop);
-            try { CacheRoutes.Rewrite(bad, method).ToList(); }
-            catch (MissingMethodException) { continue; }
-            throw new InvalidOperationException("Accepted unexpected or already patched IL");
+            var bad = before.ToList();
+            bad[i] = new CodeInstruction(OpCodes.Nop);
+            Reject(method, bad, "missing call");
+            bad = before.ToList();
+            bad.Insert(i, new CodeInstruction(before[i]));
+            Reject(method, bad, "ambiguous call");
+            bad = before.ToList();
+            int argument = before.FindLastIndex(i - 1, op => op.opcode != OpCodes.Nop);
+            bad[argument] = new CodeInstruction(OpCodes.Ldstr, "unrelated path");
+            Reject(method, bad, "wrong argument");
+            bad = before.ToList();
+            bad[i + 1] = new CodeInstruction(OpCodes.Pop);
+            Reject(method, bad, "discarded result");
         }
+        if (!async) return;
+        int branch = replacement == "OpenMap" ?
+            before.FindLastIndex(changed[1], op => op.opcode == OpCodes.Brfalse || op.opcode == OpCodes.Brfalse_S) :
+            before.FindIndex(changed[1], op => op.opcode == OpCodes.Brfalse || op.opcode == OpCodes.Brfalse_S);
+        var wrong = before.ToList();
+        wrong[branch] = new CodeInstruction(before[branch]) { opcode = OpCodes.Brtrue };
+        Reject(method, wrong, "inverted wait or error branch");
+        int dispatch = before.FindIndex(op => op.opcode == OpCodes.Switch);
+        var labels = (Label[])before[dispatch].operand;
+        wrong[branch] = new CodeInstruction(before[branch]) { operand = labels[0] };
+        Reject(method, wrong, "wrong branch destination");
+        wrong = before.ToList();
+        wrong[dispatch] = new CodeInstruction(before[dispatch]) { operand = new[] { labels[0] } };
+        Reject(method, wrong, "missing continuation");
     }
 
     static void Put(List<byte> bytes, long n, int count)
@@ -364,6 +419,21 @@ static class CacheRoutesChecks
             Check(Pick(dir, source) == bundle && Reused == ++hits, "Explicit hydration missed verified pair");
             Check(System.Threading.SpinWait.SpinUntil(() => CacheRoutes.ContentReady(source + "4.rfc"), 5000),
                 "Slot not reusable");
+            // A changed catalog key can abort PLAY before OpenContentAsync consumes
+            // a verified RFC. The input, index and bundle must all become writable.
+            CacheRoutes.ClearAhead(true);
+            CacheRoutes.PrepareContent(source);
+            Check(System.Threading.SpinWait.SpinUntil(() => CacheRoutes.ContentReady(source), 5000), "Unconsumed RFC not ready");
+            foreach (string file in new[] { source, bundle, index })
+            {
+                try { using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
+                catch (IOException) { continue; }
+                throw new InvalidOperationException("Missing prefetch lock before cancellation");
+            }
+            CacheRoutes.ClearAhead(true);
+            Check(queue.Count == 0, "Cancelled hydration kept the prefetch queue");
+            foreach (string file in new[] { source, bundle, index })
+                using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
         }
         finally { CacheRoutes.SkipPrefetch = null; CacheRoutes.Shutdown(); }
         Check(CacheRoutes.ContentReady(source), "Disabled cache blocked hydration");
@@ -375,6 +445,27 @@ static class CacheRoutesChecks
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void StartLevel(MapEntryData entry, GameModeParameters parameters) { enteredLevel = true; }
+
+    static void TestRollback()
+    {
+        // Simulate a partial install on a managed stand-in. Other owners must
+        // survive even when their patch is on the same method.
+        var target = AccessTools.DeclaredMethod(typeof(CacheRoutesChecks), "StartLevel");
+        var owner = new Harmony("org.ravenfield.memory.cacheroutes");
+        var other = new Harmony("org.ravenfield.memory.tests.other");
+        try
+        {
+            Route("patches").SetValue(null, owner);
+            other.Patch(target, prefix: new HarmonyMethod(typeof(CacheRoutesChecks), "AllowLevel"));
+            owner.Patch(target, prefix: new HarmonyMethod(typeof(CacheRoutes), "BeginMap"));
+            Check(Harmony.GetPatchInfo(target).Owners.Contains(owner.Id), "Missing test patch");
+            CacheRoutes.Shutdown();
+            var owners = Harmony.GetPatchInfo(target).Owners;
+            Check(!owners.Contains(owner.Id) && owners.Contains(other.Id) && Route("patches").GetValue(null) == null,
+                "Incomplete rollback or foreign patch removed");
+        }
+        finally { owner.UnpatchSelf(); other.UnpatchSelf(); }
+    }
 
     static void TestLevelGate(string path)
     {
@@ -407,7 +498,7 @@ static class CacheRoutesChecks
         var start = AccessTools.DeclaredMethod(typeof(GameManager), "StartLevel",
             new[] { typeof(MapEntryData), typeof(GameModeParameters) });
         Check(start != null && start.IsStatic && start.ReturnType == typeof(void), "StartLevel signature");
-        var iterator = typeof(LoadingScreen).GetNestedType("<LoadAssetBundleLevelCoroutine>d__20", BindingFlags.NonPublic);
+        var iterator = MapLoader().DeclaringType;
         Check(CacheRoutes.BindMap(iterator), "Map fields");
         Route("directory").SetValue(null, dir);
         CacheRoutes.PrepareMap(path);

@@ -42,6 +42,19 @@ namespace RavenfieldMemory
             return target;
         }
 
+        internal static MethodInfo TextureLoader()
+        {
+            var routine = AccessTools.DeclaredMethod(typeof(ModManager), "LoadTextureFileRoutine",
+                new[] { typeof(FileInfo), typeof(ModInformation) });
+            if (routine == null || routine.IsStatic || routine.ReturnType != typeof(System.Collections.IEnumerator))
+                throw new MissingMethodException("LoadTextureFileRoutine iterator");
+            var move = AccessTools.EnumeratorMoveNext(routine);
+            if (move == null || move.IsStatic || move.DeclaringType.DeclaringType != typeof(ModManager) ||
+                move != Target(move.DeclaringType, "MoveNext", typeof(bool)))
+                throw new MissingMethodException("LoadTextureFileRoutine.MoveNext");
+            return move;
+        }
+
         internal static void Install(BaseUnityPlugin host, ManualLogSource log, bool release, bool defer)
         {
             if (patches != null || !host || (!release && !defer)) return;
@@ -51,8 +64,8 @@ namespace RavenfieldMemory
             waiting = new ConditionalWeakTable<ModInformation, Ticket>();
             try
             {
-                var state = typeof(ModManager).GetNestedType("<LoadTextureFileRoutine>d__66", BindingFlags.NonPublic);
-                var move = Target(state, "MoveNext", typeof(bool));
+                if (!StartupPolicy.PatchBuild(typeof(ModManager).Module.ModuleVersionId)) throw new NotSupportedException();
+                var move = TextureLoader();
                 var request = Target(typeof(ModManager), "LoadTextureFile", typeof(void), typeof(FileInfo), typeof(ModInformation));
                 if (!request.IsStatic) throw new InvalidOperationException();
                 patches = new Harmony(Id);
@@ -77,8 +90,9 @@ namespace RavenfieldMemory
             }
             catch (Exception ex)
             {
-                log.LogWarning("Icon hooks unavailable. Original loading retained. " + ex.GetType().Name);
                 Shutdown();
+                if (log != null) log.LogWarning("Icon hooks unavailable. Original loading retained. " + ex.GetType().Name);
+                throw;
             }
         }
 
@@ -106,11 +120,15 @@ namespace RavenfieldMemory
                 logger.LogWarning("Icon fallback " + ex.GetType().Name);
         }
 
-        static IEnumerable<CodeInstruction> Rewrite(IEnumerable<CodeInstruction> instructions)
+        internal static IEnumerable<CodeInstruction> Rewrite(IEnumerable<CodeInstruction> instructions)
         {
             var code = new List<CodeInstruction>(instructions);
             var get = AccessTools.Method(typeof(UnityWebRequestTexture), "GetTexture", new[] { typeof(string) });
             var field = AccessTools.Field(typeof(ModInformation), "iconTexture");
+            var content = AccessTools.Method(typeof(DownloadHandlerTexture), "GetContent", new[] { typeof(UnityWebRequest) });
+            if (get == null || !get.IsStatic || get.ReturnType != typeof(UnityWebRequest) ||
+                field == null || field.IsStatic || field.FieldType != typeof(Texture2D) || content == null)
+                throw new InvalidOperationException("Missing icon loader members");
             int call = -1, store = -1;
             for (int i = 0; i < code.Count; i++)
             {
@@ -119,10 +137,15 @@ namespace RavenfieldMemory
                     if (call >= 0) throw new InvalidOperationException();
                     call = i;
                 }
-                if (code[i].opcode == OpCodes.Stfld && Equals(code[i].operand, field)) store = i;
+                if (code[i].opcode == OpCodes.Stfld && Equals(code[i].operand, field))
+                {
+                    if (store >= 0) throw new InvalidOperationException("Ambiguous icon store");
+                    store = i;
+                }
             }
-            if (call < 0 || store <= call) throw new InvalidOperationException();
-            code[call].operand = AccessTools.Method(typeof(Icons), "DisplayRequest");
+            if (call < 0 || code[call].opcode != OpCodes.Call || store <= call + 1 || !code[store - 1].Calls(content))
+                throw new InvalidOperationException("Unexpected icon decode");
+            code[call] = new CodeInstruction(code[call]) { operand = AccessTools.Method(typeof(Icons), "DisplayRequest") };
             return code;
         }
 

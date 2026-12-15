@@ -42,7 +42,7 @@ static class ObjectCacheChecks
     static void Run()
     {
         var cache = typeof(Lua.ObjectCache);
-        Check(cache.Module.ModuleVersionId == new Guid("01e42e23-7b0e-4530-876b-1f40739138ce"), "Unknown game build");
+        Check(StartupPolicy.VerifiedBuild(cache.Module.ModuleVersionId), "Unknown game build");
         var clean = AccessTools.DeclaredMethod(cache, "Clean", Type.EmptyTypes);
         ILGenerator generator;
         var original = PatchProcessor.GetOriginalInstructions(clean, out generator);
@@ -53,7 +53,20 @@ static class ObjectCacheChecks
             rewritten[i].LoadsField(AccessTools.DeclaredField((Type)original[i].operand, "obj")), "Unexpected edit");
         var broken = original.ToList();
         broken[i+6] = new CodeInstruction(OpCodes.Nop);
-        foreach (var invalid in new[] { rewritten, broken, original.Concat(original).ToList() })
+        var alternate = clean.GetMethodBody().LocalVariables.Last(v => v.LocalType == (Type)original[i].operand);
+        var shifted = original.ToList();
+        shifted[i-1] = new CodeInstruction(OpCodes.Ldloc, alternate);
+        shifted[i+4] = new CodeInstruction(OpCodes.Ldloc_S, alternate);
+        shifted.Insert(0, new CodeInstruction(OpCodes.Nop));
+        Check(ObjectCacheFix.Rewrite(shifted).ElementAt(i+1).LoadsField(AccessTools.DeclaredField(alternate.LocalType, "obj")),
+            "Matching key reads in another local slot were rejected");
+        var mismatch = original.ToList();
+        mismatch[i+4] = new CodeInstruction(OpCodes.Ldloc, alternate);
+        var wrongType = original.ToList();
+        wrongType[i-1] = wrongType[i+4] = new CodeInstruction(OpCodes.Ldloc_0);
+        var wrongField = original.ToList();
+        wrongField[i+3] = new CodeInstruction(OpCodes.Nop);
+        foreach (var invalid in new[] { rewritten, broken, mismatch, wrongType, wrongField, original.Concat(original).ToList() })
         {
             try { ObjectCacheFix.Rewrite(invalid).ToList(); }
             catch (MissingMethodException) { continue; }
@@ -78,7 +91,10 @@ static class ObjectCacheChecks
         try
         {
             other.Patch(clean, prefix: new HarmonyMethod(typeof(ObjectCacheChecks), "OtherPatch"));
-            ObjectCacheFix.Install(logger);
+            bool refused = false;
+            try { ObjectCacheFix.Install(logger); }
+            catch (InvalidOperationException) { refused = true; }
+            Check(refused, "Conflicting patch failure was swallowed");
             var owners = Harmony.GetPatchInfo(clean).Owners;
             Check(owners.Count == 1 && owners.Contains(otherId), "Conflicting patch was modified");
         }
@@ -89,8 +105,10 @@ static class ObjectCacheChecks
             ObjectCacheFix.Install(logger);
             ObjectCacheFix.Install(logger);
             Check(Harmony.GetPatchInfo(clean).Transpilers.Count == 1, "Expected one transpiler");
-            var cleaner = typeof(Lua.ScriptEngine).GetNestedType("<CleanObjectCache>d__17", BindingFlags.NonPublic);
-            var routine = (IEnumerator)Activator.CreateInstance(cleaner, 0);
+            var cleaner = AccessTools.DeclaredMethod(typeof(Lua.ScriptEngine), "CleanObjectCache", Type.EmptyTypes);
+            var state = AccessTools.EnumeratorMoveNext(cleaner).DeclaringType;
+            Check(state.DeclaringType == typeof(Lua.ScriptEngine), "Unexpected cache iterator");
+            var routine = (IEnumerator)Activator.CreateInstance(state, 0);
             var delay = AccessTools.DeclaredField(typeof(UnityEngine.WaitForSeconds), "m_Seconds");
             var entries = (IDictionary)AccessTools.DeclaredField(cache, "cache").GetValue(null);
             for (int tick=0; tick<3; tick++)

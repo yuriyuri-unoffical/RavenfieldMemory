@@ -1,5 +1,6 @@
 // Verify the real managed call site in isolation. No Unity scene or native animation calls.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -35,36 +36,66 @@ static class AnimationFallbackChecks
         if (!ok) throw new InvalidOperationException(message);
     }
 
+    static void Reject(IEnumerable<CodeInstruction> wrong)
+    {
+        try { AnimationFallback.Rewrite(wrong).ToList(); }
+        catch (MissingMethodException) { return; }
+        throw new InvalidOperationException("Unsupported animation IL accepted");
+    }
+
+    static List<CodeInstruction> Shift(List<CodeInstruction> source)
+    {
+        var result = new List<CodeInstruction> { new CodeInstruction(OpCodes.Ldarg_0), new CodeInstruction(OpCodes.Pop) };
+        foreach (var op in source)
+        {
+            var nop = new CodeInstruction(OpCodes.Nop);
+            nop.labels.AddRange(op.labels);
+            result.Add(nop);
+            var copy = new CodeInstruction(op);
+            copy.labels.Clear();
+            result.Add(copy);
+        }
+        return result;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Run()
     {
         var target = typeof(Actor).GetMethod("CenterPosition", Type.EmptyTypes);
-        Check(target.Module.ModuleVersionId == new Guid("01e42e23-7b0e-4530-876b-1f40739138ce"), "Unknown game build");
+        Check(StartupPolicy.VerifiedBuild(target.Module.ModuleVersionId), "Unknown game build");
         var original = typeof(ActiveRaggy).GetMethod("HumanBoneTransformAnimated");
         var animator = AccessTools.DeclaredField(typeof(ActiveRaggy), "animator");
         ILGenerator il;
         var callee = PatchProcessor.GetOriginalInstructions(original, out il);
-        Check(callee.Count == 5 && callee[1].LoadsField(animator) &&
-            callee[3].Calls(typeof(Animator).GetMethod("GetBoneTransform")), "Unexpected rig implementation");
+        AnimationFallback.ValidateRig(callee);
+        AnimationFallback.ValidateRig(Shift(callee));
         var before = PatchProcessor.GetOriginalInstructions(target, out il);
-        var after = AnimationFallback.Rewrite(before).ToList();
-        Check(before.Count == 16 && after.Count == 18 && before[13].Calls(original) &&
-            before.Take(12).SequenceEqual(after.Take(12)) && before.Skip(14).SequenceEqual(after.Skip(16)) &&
-            after[12].opcode == OpCodes.Dup && after[13].LoadsField(animator) &&
-            after[14].opcode == OpCodes.Ldarg_0 &&
-            after[15].Calls(typeof(AnimationFallback).GetMethod("AnimatedSpine")), "Unexpected edited branch");
-        foreach (int index in new[] { 2, 3, 7, 8, 12, 13, 14, -1 })
+        var helper = typeof(AnimationFallback).GetMethod("AnimatedSpine");
+        foreach (var input in new[] { before, Shift(before) })
         {
-            var wrong = index < 0 ? after : before.ToList();
-            if (index >= 0) wrong[index] = new CodeInstruction(OpCodes.Nop);
-            try { AnimationFallback.Rewrite(wrong).ToList(); }
-            catch (MissingMethodException) { continue; }
-            throw new InvalidOperationException("Unsupported IL accepted");
+            int site = input.FindIndex(c => c.Calls(original));
+            int spine = input.FindLastIndex(site, c => c.LoadsConstant((int)HumanBodyBones.Spine));
+            var after = AnimationFallback.Rewrite(input).ToList();
+            Check(after.Count == input.Count + 2 && after[spine].opcode == OpCodes.Dup &&
+                after[site].LoadsField(animator) && after[site+1].opcode == OpCodes.Ldarg_0 &&
+                after[site+2].Calls(helper) && input.Where((c,i) => i != spine && i != site)
+                    .SequenceEqual(after.Where((c,i) => i != spine && (i < site || i > site + 2))),
+                "Unexpected edited branch");
+            Reject(after);
+            Reject(input.Concat(input));
         }
+        foreach (var op in before.Where(c => c.opcode != OpCodes.Nop))
+            Reject(before.Select(c => c == op ? new CodeInstruction(OpCodes.Nop) : c));
+        var wrong = Shift(before);
+        var jump = wrong.Single(c => c.opcode == OpCodes.Brfalse || c.opcode == OpCodes.Brfalse_S);
+        var badTarget = il.DefineLabel();
+        jump.operand = badTarget;
+        wrong.Last(c => c.opcode == OpCodes.Ret).labels.Add(badTarget);
+        Reject(wrong);
+        Reject(before.Select(c => c.Calls(original) ? new CodeInstruction(OpCodes.Callvirt, helper) : c));
 
         // Desktop CLR cannot run Unity's native transform/animation bindings.
         // Verify the actual helper and the stack contract without calling them.
-        var helper = (MethodInfo)after[15].operand;
         Check(helper.IsStatic && helper.ReturnType == typeof(Transform) &&
             helper.GetParameters().Select(p => p.ParameterType).SequenceEqual(
                 new[] { typeof(ActiveRaggy), typeof(Animator), typeof(Actor) }), "Unexpected helper signature");

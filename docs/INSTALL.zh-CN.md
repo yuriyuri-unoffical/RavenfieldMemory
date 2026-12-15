@@ -1,12 +1,54 @@
-# Ravenfield Memory 0.9.0 安装与回退
+# Ravenfield Memory 0.9.1 安装与回退
 
-## 安装
+## 安装前必读 / Before you install
 
-1. 关闭游戏。使用 Windows 64 位 Ravenfield 和 BepInEx 5。若装过旧版，先移走旧 DLL，避免重复加载。
-2. 把 `RavenfieldMemory-plugin.zip` 解压到含 `ravenfield.exe` 的目录。确认文件位于 `BepInEx\plugins\RavenfieldMemory\RavenfieldMemory.dll`。
-3. 正常启动。如需自动启用下方的可选缓存，请在首次启动前建好。首次会自动采集模组目录，可能要等几分钟。第二次起，未变更的模组按需加载。开局出现 `Loading mods` 时请等进度完成。
+1. **平台 / Compatibility**　仅支持 Windows 64 位、Steam 正式版 Ravenfield 和 BepInEx 5。暂不支持 Beta 分支、Linux、macOS 或 RavenM 联机。<br>
+   Requires 64-bit Windows, the stable Steam build of Ravenfield and BepInEx 5. Beta branches, Linux, macOS and RavenM multiplayer are unsupported.
+2. **手动安装 / Manual install**　工坊订阅只会下载压缩包。先安装 BepInEx 5，再将 `RavenfieldMemory.dll` 放入 `BepInEx/plugins/RavenfieldMemory/`。<br>
+   Subscribing only downloads the ZIP. Install BepInEx 5, then put `RavenfieldMemory.dll` in `BepInEx/plugins/RavenfieldMemory/`.
+3. **首次启动 / First launch**　首次采集目录时，内存占用可能接近原版。8–16 GB 电脑遇到内存紧张时，可按提示安全退出，再手动重启游戏。通常第二次启动就能复用已有记录、降低内存占用。完成采集所需次数取决于可用内存和模组数量。<br>
+   Building the catalog can use about as much RAM as the unmodified game. On an 8–16 GB PC, if prompted, quit safely and relaunch the game manually. The second launch usually reuses saved entries and needs less RAM. Larger collections or limited memory may require more launches.
+4. **写入范围与卸载 / Files and removal**　插件不改写系统文件、注册表、存档或工坊 Mod 原件。卸载只需退出游戏，删除 `BepInEx/plugins/RavenfieldMemory/`。<br>
+   The plugin leaves system files, the registry, saves and original Workshop mods untouched. To uninstall, close the game and delete `BepInEx/plugins/RavenfieldMemory/`.
 
-默认保留上一局使用的资源，方便同阵容连玩。内存紧张或回菜单满 5 分钟时会释放，当前预览继续保留。想每局都释放，在 `BepInEx\config\org.ravenfield.memory.cfg` 的 `[Loading]` 下改为 `ReleasePolicy = Always`。
+## 安装或更新
+
+1. 关闭游戏，先安装 BepInEx 5 x64。如装过 RF Load Guard 或 RF Pooled 等旧实验版，先移出插件目录并备份。升级时只保留一份 `RavenfieldMemory.dll`。
+2. 从 [GitHub 0.9.1 发布页](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/tag/v0.9.1) 下载 `RavenfieldMemory-plugin.zip`，或订阅后在 Steam 库的 `steamapps/workshop/content/636480/3855959144/` 找到同名文件。按[校验指南](../SECURITY.md)核对解压后的 DLL。
+3. 把压缩包解压到含 `ravenfield.exe` 的目录。确认 `BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll` 存在。工坊更新后需要手动重新解压。若要自动启用下方的可选缓存，请在首次生成配置前建好。
+4. 启动游戏，看到 `Indexing new mods` 时，插件正在采集新模组，首次可能要等几分钟。已完成的记录会逐包保存，后续启动时复用。新增、更新或不适合按需加载的模组仍可能需要完整加载。开局出现 `Loading mods` 时请等待进度完成。
+
+## 后续游戏热修
+
+0.9.1 默认支持旧版 `01e42e23` 和 Steam 正式版 27380233 的 `49372f45`，这里显示的是游戏程序集 MVID 的前八位。两版都不用开实验开关。
+
+以后若更新导致日志显示未知 MVID，建议优先使用对应的已核验插件版本。想提前试用时，关游戏，在 `BepInEx/config/org.ravenfield.memory.cfg` 的 `[General]` 下将 `AllowUnverifiedBuild = false` 改为 `true` 并重启。仍需 Windows x64、BepInEx 5 和 Unity 2020.3.49f1。此选项不会绕过 RavenM 冲突检查。
+
+兼容模式会跳过检查失败的模块，暂不执行连局引用清理、着色器复用、重载实验及静态网格释放等操作。两阶段加载还会核对游戏方法签名和资源字段的访问位置。未知版本按完整 MVID 单独建目录，首次采集时内存可能升高。通过这些检查仍可能遇到兼容问题。异常时改回 `false` 并重启，查看 `BepInEx/LogOutput.log`。
+
+## 首次采集遇到内存不足
+
+启用两阶段加载后，首次建目录时，插件会在第一个加载队列中自动检查可用内存和系统提交余量。此后，如果电脑物理内存总量不超过 20 GiB，或同一队列中有至少 8 个待采集的新包，也会启用保护。一个 Mod 可能包含多个内容包。
+
+余量不足时会暂停队列，显示 `Loading paused`。已写入的目录记录保留在 `BepInEx/RavenfieldMemory/Catalog/`。可释放内存后等待自动继续，或使用提示中的按钮。
+
+- **Quit Safely & Restart (Recommended)** 只退出游戏。等游戏完全退出，再从 Steam 手动启动，以便复用已保存的记录。
+- **Continue Anyway** 只跳过当前这次暂停。继续加载仍可能导致卡死或崩溃。若多次重启仍停在同一处，请减少启用的模组。
+
+## 配置与已知限制
+
+修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.1 **新配置**的默认值。
+
+| 分组 | 默认设置 | 说明 |
+|---|---|---|
+| `[Loading]` | `TwoStageLoading = true` | 启用目录采集和按需加载。检测到 RavenM 时本次运行仅自动关闭此项，暂不支持联机。 |
+| `[Loading]` | `DynamicAdmission = false` | 默认仍允许上述自动保护。设为 `true` 可强制启用队列内存保护。 |
+| `[Loading]` | `ReleasePolicy = Smart` | 内存充足时复用上一局资源，内存紧张或回菜单满 5 分钟时释放，保留当前预览。要每局都释放非预览资源，可选 `Always`。 |
+| `[Memory]` | `ReleaseStaticMeshes = false` | 保留静态网格的 CPU 副本，供需要读取顶点的脚本使用。旧版配置为 `true` 时，需手动改为 `false` 才会采用新默认值。 |
+
+- **进入主菜单时看到降级提示**，可查看原因后点 `X` 关闭，约 12 秒后提示也会自行消失。查看 `BepInEx/LogOutput.log` 中与 Ravenfield Memory 有关的行，核对游戏版本、加载器和旧插件。反馈时只提供去掉用户名及本地路径的报错片段。
+- **看到 `cannot write catalog` 或 `Write access denied` 时**，插件无法写入目录。启动时检查未通过会停用两阶段加载。请检查当前用户是否可以写入 `BepInEx/RavenfieldMemory/Catalog/`，再重新启动。
+- **开局显示 `Failed to load`**，请记下文件名与原因，点 `Close` 返回菜单。若已标记为由游戏原生加载，重启游戏后再试。若标记保存失败或仍无法开局，将 `[Loading]` 下的 `TwoStageLoading` 改为 `false` 并重启。
 
 ## 可选加速
 
@@ -25,4 +67,6 @@ $py = '.\.venv\Scripts\python.exe'
 
 ## 停用或卸载
 
-关闭游戏，在配置的 `[General]` 下改为 `ObserveOnly = true` 可停用全部优化。要卸载，移走 `BepInEx\plugins\RavenfieldMemory` 文件夹即可。若要回收磁盘空间，可另删 `BepInEx\RavenfieldMemory` 下的 `Catalog`、`CacheIndex` 和 `Cache` 目录。保留原模组和存档。
+- **停用优化**　退出游戏，把配置中 `[General]` 下的 `ObserveOnly` 设为 `true`，重启后只做监测。
+- **卸载插件**　退出游戏，删除 `BepInEx/plugins/RavenfieldMemory/` 即可。只取消订阅不会移除手动安装的插件。请保留其他插件和 BepInEx 本身。
+- **可选清理**　若要回收磁盘空间，可另删 `BepInEx/RavenfieldMemory/` 下的 `Catalog`、`CacheIndex` 和 `Cache`。删除 `Catalog` 会清除已采集的记录。无需删除工坊内容或存档。

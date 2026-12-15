@@ -91,7 +91,7 @@ namespace RavenfieldMemory
             int loaded = Read<HashSet<string>>(typeof(ScriptEngine), engine, "loadedSources").Count;
             int paths = Read<Dictionary<int, string>>(typeof(ScriptEngine), engine, "sourcePaths").Count;
             bool allow = menu && stack.Count == 0 &&
-                typeof(ScriptEvent).Module.ModuleVersionId == new Guid("01e42e23-7b0e-4530-876b-1f40739138ce");
+                StartupPolicy.VerifiedBuild(typeof(ScriptEvent).Module.ModuleVersionId);
             var pending = allow ? new List<KeyValuePair<ScriptEvent, object>>() : null;
             var slots = new Slots();
             var types = new int[Enum.GetNames(typeof(DataType)).Length];

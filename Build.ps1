@@ -11,13 +11,13 @@ $Game = (Resolve-Path -LiteralPath $Game).Path
 $core = Join-Path $Game 'BepInEx\core'
 $managed = Join-Path $Game 'ravenfield_Data\Managed'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$refs = @("$core\BepInEx.dll","$core\0Harmony.dll","$managed\netstandard.dll")
+$refs = @("$core\BepInEx.dll","$core\0Harmony.dll","$core\Mono.Cecil.dll","$managed\netstandard.dll")
 foreach ($lib in 'Assembly-CSharp','AstarPathfindingProject','UnityEngine','UnityEngine.CoreModule','UnityEngine.AnimationModule','UnityEngine.UnityWebRequestModule',
     'UnityEngine.UnityWebRequestTextureModule','UnityEngine.AudioModule','UnityEngine.AssetBundleModule','UnityEngine.UI','UnityEngine.UIModule',
     'UnityEngine.PhysicsModule','UnityEngine.ParticleSystemModule','UnityEngine.IMGUIModule','UnityEngine.ImageConversionModule','UnityEngine.JSONSerializeModule','com.rlabrecque.steamworks.net') {
     $refs += "$managed\$lib.dll"
 }
-$flags = @('/nologo','/warnaserror+','/optimize+','/target:library')
+$flags = @('/nologo','/warnaserror+','/optimize+','/target:library','/codepage:65001')
 $dest = Join-Path $PSScriptRoot 'build'
 $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot\src" -File -Recurse -Filter '*.cs' | Sort-Object FullName | ForEach-Object FullName)
 $compilerFiles = @($compiler)
@@ -33,7 +33,7 @@ if ($Deterministic) {
     $roslyn = Split-Path -Path $compiler -Parent
     $compilerFiles = @($compiler, "$roslyn\Microsoft.CodeAnalysis.dll", "$roslyn\Microsoft.CodeAnalysis.CSharp.dll")
     $refs += @("$managed\mscorlib.dll","$managed\System.dll","$managed\System.Core.dll")
-    $flags += @('/noconfig','/nostdlib+','/deterministic+','/debug-','/langversion:5','/codepage:65001')
+    $flags += @('/noconfig','/nostdlib+','/deterministic+','/debug-','/langversion:5')
     $dest = Join-Path $dest 'deterministic'
     # Relative paths and ordinal ordering keep checkout paths and locale out of the build.
     $sources = [string[]]@($sources | ForEach-Object { $_.Substring($PSScriptRoot.Length + 1) })

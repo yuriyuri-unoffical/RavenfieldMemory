@@ -8,8 +8,41 @@ namespace RavenfieldMemory
 {
     internal static class CatalogStore
     {
-        static readonly string Root = Path.Combine(Paths.BepInExRootPath, "RavenfieldMemory", "Catalog");
-        static readonly string Folder = Path.Combine(Root, "v2");
+        static readonly string DefaultRoot = Path.Combine(Paths.BepInExRootPath, "RavenfieldMemory", "Catalog");
+        static string Root = DefaultRoot;
+        static string Folder = Path.Combine(Root, "v2");
+
+        // Return true for the first scan, including a retry after an empty run.
+        internal static bool PrepareDirectory(Guid trialBuild)
+        {
+            Root = trialBuild == Guid.Empty ? DefaultRoot : Path.Combine(DefaultRoot, trialBuild.ToString("N"));
+            Folder = Path.Combine(Root, "v2");
+            Directory.CreateDirectory(Folder);
+            // An existing directory can still be read-only. Never open an
+            // existing catalog record for this check.
+            string probe = Path.Combine(Folder, Guid.NewGuid().ToString("N") + ".tmp");
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                1, FileOptions.DeleteOnClose)) { }
+            if (Directory.Exists(Path.Combine(Root, "v1"))) return false;
+            foreach (var item in Directory.EnumerateFiles(Folder, "*.bin")) return false;
+            return true;
+        }
+
+        internal static bool NeedsIndex(string key)
+        {
+            return key != null && !File.Exists(key + ".hot");
+        }
+
+        internal static bool IsNew(FileInfo file)
+        {
+            try
+            {
+                string key = Key(file);
+                return !Exists(key) && NeedsIndex(key);
+            }
+            catch (IOException) { return true; }
+            catch (UnauthorizedAccessException) { return true; }
+        }
 
         // Check a small prefix only for the catalog. CacheRoutes independently
         // verifies the complete source and LZ4 copy before opening a real bundle.

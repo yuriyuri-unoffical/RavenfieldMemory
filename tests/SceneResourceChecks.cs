@@ -10,6 +10,11 @@ using UnityEngine.UI;
 
 namespace UnityEngine
 {
+    public static class Screen
+    {
+        public static int height { get { return 600; } }
+        public static int width { get { return 800; } }
+    }
     public class Object
     {
         public bool dead;
@@ -67,8 +72,11 @@ namespace HarmonyLib
     {
         public OpCode opcode;
         public object operand;
+        public List<Label> labels = new List<Label>();
+        public List<object> blocks = new List<object>();
         public CodeInstruction(CodeInstruction other) { opcode = other.opcode; operand = other.operand; }
-        public bool Calls(MethodInfo method) { return Equals(operand, method); }
+        public bool Calls(MethodInfo method) { return (opcode == OpCodes.Call || opcode == OpCodes.Callvirt) && Equals(operand, method); }
+        public bool LoadsConstant(int value) { return value == 1 && opcode == OpCodes.Ldc_I4_1; }
         public bool LoadsField(FieldInfo field) { return Equals(operand, field); }
     }
     public static class AccessTools

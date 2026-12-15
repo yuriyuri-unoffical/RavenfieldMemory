@@ -18,15 +18,18 @@ namespace RavenfieldMemory
         static MethodInfo target, transpiler;
         static ManualLogSource logger;
         internal static Action<Queue<FileInfo>> Prepare;
-        static long limit;
-        internal static bool Active { get { return limit > 0; } }
-        static LoadPressure pressure;
+        internal static Func<Queue<FileInfo>, bool> ProtectQueue;
+        internal static Func<FileInfo, bool> ColdHit;
+        static int budget;
+        static bool cache;
+        internal static bool Active { get { return budget > 0; } }
+        static LoadPressure settings, paused;
         static WeakReference blocked;
         static long retryAt;
 
         internal static LoadPressure Waiting
         {
-            get { return pressure != null && pressure.Waiting && BlockedQueue != null ? pressure : null; }
+            get { return paused != null && paused.Waiting && BlockedQueue != null ? paused : null; }
         }
         internal static Queue<FileInfo> BlockedQueue
         {
@@ -34,39 +37,55 @@ namespace RavenfieldMemory
         }
         static ConditionalWeakTable<Queue<FileInfo>, Run> runs;
 
-        internal static void Install(ManualLogSource log, int budgetMiB, LoadPressure policy = null)
+        internal static MethodInfo Dispatcher()
+        {
+            var routine = AccessTools.DeclaredMethod(typeof(ModManager), "LoadAllModContent", new[] { typeof(int) });
+            if (routine == null || routine.IsStatic || routine.ReturnType != typeof(System.Collections.IEnumerator))
+                throw new MissingMethodException("LoadAllModContent iterator");
+            var move = AccessTools.EnumeratorMoveNext(routine);
+            if (move == null || move.IsStatic || move.DeclaringType.DeclaringType != typeof(ModManager) ||
+                move.ReturnType != typeof(bool) || move.GetParameters().Length != 0)
+                throw new MissingMethodException("LoadAllModContent.MoveNext");
+            return move;
+        }
+
+        internal static void Install(ManualLogSource log, int budgetMiB, LoadPressure policy = null, bool cacheEnabled = false)
         {
             if (budgetMiB <= 0 || harmony != null) return;
             logger = log;
-            pressure = policy;
+            settings = policy;
+            cache = cacheEnabled;
             try
             {
-                Type state = typeof(ModManager).GetNestedType("<LoadAllModContent>d__83", BindingFlags.NonPublic);
-                if (state == null) throw new MissingMemberException();
-                target = AccessTools.DeclaredMethod(state, "MoveNext", Type.EmptyTypes);
-                if (target == null || target.ReturnType != typeof(bool)) throw new MissingMethodException();
+                if (!StartupPolicy.PatchBuild(typeof(ModManager).Module.ModuleVersionId)) throw new NotSupportedException();
+                target = Dispatcher();
                 var info = Harmony.GetPatchInfo(target);
                 if (info != null && info.Transpilers.Count != 0) throw new InvalidOperationException();
                 transpiler = AccessTools.DeclaredMethod(typeof(Admission), "Patch");
                 runs = new ConditionalWeakTable<Queue<FileInfo>, Run>();
                 harmony = new Harmony(Owner);
                 harmony.Patch(target, transpiler: new HarmonyMethod(transpiler));
-                limit = (long)budgetMiB << 20;
-                log.LogInfo("Queue enabled budgetMiB=" + budgetMiB + " dynamic=" + (pressure != null));
+                budget = budgetMiB;
+                log.LogInfo("Queue enabled budgetMiB=" + budgetMiB + " dynamic=" + (policy != null));
             }
             catch (Exception e)
             {
                 Warn("Queue unavailable", e);
                 Shutdown();
+                throw;
             }
         }
 
         internal static void Shutdown()
         {
             Prepare = null;
-            limit = retryAt = 0;
+            ProtectQueue = null;
+            ColdHit = null;
+            budget = 0;
+            cache = false;
+            retryAt = 0;
             blocked = null;
-            pressure = null;
+            settings = paused = null;
             try
             {
                 if (harmony != null && target != null && transpiler != null)
@@ -88,17 +107,20 @@ namespace RavenfieldMemory
         internal static IEnumerable<CodeInstruction> Patch(IEnumerable<CodeInstruction> input)
         {
             var code = new List<CodeInstruction>(input);
-            MethodInfo ready = AccessTools.DeclaredMethod(typeof(LoadModWorker), "IsReadyToAcceptNewItem");
-            MethodInfo take = AccessTools.DeclaredMethod(typeof(Queue<FileInfo>), "Dequeue");
+            MethodInfo ready = AccessTools.DeclaredMethod(typeof(LoadModWorker), "IsReadyToAcceptNewItem", Type.EmptyTypes);
+            MethodInfo take = AccessTools.DeclaredMethod(typeof(Queue<FileInfo>), "Dequeue", Type.EmptyTypes);
+            if (ready == null || ready.IsStatic || ready.ReturnType != typeof(bool) || take == null)
+                throw new InvalidOperationException("Missing dispatch methods");
             int i = code.FindIndex(ins => ins.Calls(ready));
             if (i < 5 || i+4 >= code.Count || code.FindLastIndex(ins => ins.Calls(ready)) != i ||
                 code[i-5].opcode != OpCodes.Ldarg_0 || code[i-4].opcode != OpCodes.Ldfld ||
                 code[i-3].opcode != OpCodes.Ldfld || ((FieldInfo)code[i-3].operand).FieldType != typeof(LoadModWorker[]) ||
-                (code[i-2].opcode != OpCodes.Ldloc_S && code[i-2].opcode != OpCodes.Ldloc) ||
-                code[i-1].opcode != OpCodes.Ldelem_Ref ||
+                !code[i-2].IsLdloc() || code[i-2].opcode == OpCodes.Ldloca || code[i-2].opcode == OpCodes.Ldloca_S ||
+                code[i-1].opcode != OpCodes.Ldelem_Ref || code[i].opcode != OpCodes.Callvirt ||
                 (code[i+1].opcode != OpCodes.Brfalse_S && code[i+1].opcode != OpCodes.Brfalse) ||
                 code[i+2].opcode != OpCodes.Ldarg_0 || code[i+3].opcode != OpCodes.Ldfld ||
-                ((FieldInfo)code[i+3].operand).FieldType != typeof(Queue<FileInfo>) || !code[i+4].Calls(take))
+                ((FieldInfo)code[i+3].operand).FieldType != typeof(Queue<FileInfo>) || !code[i+4].Calls(take) ||
+                code[i+4].opcode != OpCodes.Callvirt || code[i+1].labels.Count != 0 || code[i+1].blocks.Count != 0)
                 throw new InvalidOperationException("Unsupported dispatch loop");
             code.InsertRange(i+1, new[] {
                 new CodeInstruction(OpCodes.Ldarg_0),
@@ -114,16 +136,23 @@ namespace RavenfieldMemory
 
         public static bool Permit(bool ready, Queue<FileInfo> files, LoadModWorker[] workers, int slot)
         {
-            if (!ready || limit == 0) return ready;
+            if (paused != null && paused.Quitting) return false;
+            if (!ready || !Active) return ready;
             try
             {
                 if (files.Count == 0) return ready;
                 Run run;
                 if (!runs.TryGetValue(files, out run))
                 {
-                    run = new Run(workers.Length, limit, null);
+                    run = Run.Begin(files, workers.Length, budget, settings, cache);
                     runs.Add(files, run);
                 }
+                if (run.Native)
+                {
+                    if (files.Count == 1) runs.Remove(files);
+                    return true;
+                }
+                var pressure = run.Policy;
                 if (pressure != null && ReferenceEquals(files, BlockedQueue) &&
                     System.Diagnostics.Stopwatch.GetTimestamp() < retryAt) return false;
                 if (!run.Admit(files.Peek(), workers, slot, pressure))
@@ -133,6 +162,7 @@ namespace RavenfieldMemory
                         if (!ReferenceEquals(files, BlockedQueue))
                         {
                             blocked = new WeakReference(files);
+                            paused = pressure;
                             if (logger != null) logger.LogWarning("Loading paused for memory. No packages skipped. Pending=" +
                                 files.Count + " commitMiB=" + pressure.CommitMiB + " physicalMiB=" + pressure.AvailableMiB);
                         }
@@ -140,9 +170,10 @@ namespace RavenfieldMemory
                     }
                     return false;
                 }
-                if (blocked != null)
+                if (ReferenceEquals(files, BlockedQueue))
                 {
                     blocked = null;
+                    paused = null;
                     if (logger != null) logger.LogInfo("Memory queue resumed. Pending=" + files.Count);
                 }
                 if (Prepare != null) Prepare(files);
@@ -150,14 +181,15 @@ namespace RavenfieldMemory
                 {
                     runs.Remove(files);
                     if (logger != null) logger.LogInfo(run.Report() + (pressure == null ? "" :
-                        " drained=" + pressure.Drains + " collections=" + pressure.Collections + " pauses=" + pressure.Pauses));
+                        " drained=" + pressure.Drains + " pauses=" + pressure.Pauses));
                 }
                 return true;
             }
             catch (Exception e)
             {
-                limit = 0;
+                budget = 0;
                 blocked = null;
+                paused = null;
                 Warn("Queue disabled", e);
                 return ready;
             }
@@ -173,8 +205,22 @@ namespace RavenfieldMemory
             readonly Func<FileInfo,long> measure;
             FileInfo pending;
             long pendingBytes, waits, peak;
-            bool patched;
+            bool patched, cold;
             int admitted, unknown, large, parallel;
+            internal LoadPressure Policy { get; private set; }
+            internal bool Native { get; private set; }
+
+            // Decide exactly once, before the first dequeue. An automatic gate
+            // on a warm library should not scan every UnityFS header again.
+            internal static Run Begin(Queue<FileInfo> files, int workers, int budgetMiB, LoadPressure policy, bool cacheEnabled)
+            {
+                bool protect = policy != null && (ProtectQueue == null || ProtectQueue(files));
+                if (protect && budgetMiB == int.MaxValue) budgetMiB = 256;
+                return new Run(workers, (long)budgetMiB << 20, null) {
+                    Policy = protect ? policy.ForQueue() : null,
+                    Native = budgetMiB == int.MaxValue && !cacheEnabled && Prepare == null
+                };
+            }
 
             internal Run(int workers, long budget, Func<FileInfo,long> estimate)
             {
@@ -191,6 +237,7 @@ namespace RavenfieldMemory
                 {
                     nextNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     pendingBytes = measure == null ? UnityFsSize.Measure(next, nextNames, out patched) : measure(next);
+                    cold = policy != null && pendingBytes > 0 && !patched && ColdHit != null && ColdHit(next);
                     pending = next;
                 }
                 // A patched bundle keeps its exclusive queue slot. Pressure
@@ -221,8 +268,7 @@ namespace RavenfieldMemory
                 {
                     ulong headroom, physical;
                     bool known = MemoryCounters.TryHeadroom(out headroom, out physical);
-                    var action = policy.Check(known, headroom, physical, pendingBytes, busy);
-                    if (action == LoadPressure.Decision.Collect) GC.Collect(0);
+                    var action = policy.Check(known, headroom, physical, pendingBytes, busy, cold);
                     if (action != LoadPressure.Decision.Proceed) { ++waits; return false; }
                 }
                 reserved[slot] = cost;

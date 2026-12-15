@@ -40,7 +40,7 @@ namespace RavenfieldMemory
             try
             {
                 log = logger;
-                if (typeof(MinimapUi).Module.ModuleVersionId != new Guid("01e42e23-7b0e-4530-876b-1f40739138ce"))
+                if (!StartupPolicy.PatchBuild(typeof(MinimapUi).Module.ModuleVersionId))
                     throw new NotSupportedException();
                 mapBack = AccessTools.DeclaredField(typeof(MinimapUi), "actorBlipsRTBack");
                 photo = AccessTools.DeclaredField(typeof(KillCamera), "renderTexture");
@@ -74,14 +74,32 @@ namespace RavenfieldMemory
             var update = AccessTools.DeclaredMethod(typeof(PreviewCamera), "UpdateRenderTexture", new[] { typeof(int), typeof(int) });
             var source = typeof(OptionResolution).GetField("resolutionUpdated");
             var add = typeof(UnityEvent<int, int>).GetMethod("AddListener", new[] { typeof(UnityAction<int, int>) });
-            if (code.Count != 12 || update == null || source == null || source.FieldType != typeof(UnityEvent<int, int>) ||
-                !code[3].Calls(update) || !code[6].LoadsField(source) || code[7].opcode != OpCodes.Ldarg_0 ||
-                code[8].opcode != OpCodes.Ldftn || !Equals(code[8].operand, update) ||
-                code[9].opcode != OpCodes.Newobj || !(code[9].operand is ConstructorInfo) ||
-                ((ConstructorInfo)code[9].operand).DeclaringType != typeof(UnityAction<int, int>) ||
-                code[10].opcode != OpCodes.Callvirt || !code[10].Calls(add) || code[11].opcode != OpCodes.Ret)
+            var ctor = typeof(UnityAction<int, int>).GetConstructor(new[] { typeof(object), typeof(IntPtr) });
+            if (update == null || update.IsStatic || update.ReturnType != typeof(void) ||
+                source == null || source.IsStatic || source.FieldType != typeof(UnityEvent<int, int>) || ctor == null)
                 throw new MissingMethodException("Unexpected PreviewCamera.Start IL");
-            code[10] = new CodeInstruction(code[10]) { opcode = OpCodes.Call, operand = typeof(SceneResources).GetMethod("SubscribePreview") };
+            var match = new ILMatch(code, OpCodes.Callvirt, add);
+            match.Before(OpCodes.Newobj, ctor);
+            match.Before(OpCodes.Ldftn, update);
+            match.Before(OpCodes.Ldarg_0);
+            match.Before(OpCodes.Ldfld, source);
+            var find = match.BeforeCall();
+            var args = find.GetParameters();
+            if (find.DeclaringType != typeof(Object) || !find.IsStatic || !find.IsGenericMethod ||
+                find.ReturnType != typeof(OptionResolution) || args.Length != 1 ||
+                !((find.Name == "FindObjectOfType" && args[0].ParameterType == typeof(bool)) ||
+                  (find.Name == "FindAnyObjectByType" && args[0].ParameterType.FullName == "UnityEngine.FindObjectsInactive")))
+                throw new MissingMethodException("Unexpected resolution source");
+            match.BeforeConstant(1);
+            match.Before(OpCodes.Call, update);
+            match.Before(OpCodes.Call, typeof(Screen).GetProperty("height").GetGetMethod());
+            match.Before(OpCodes.Call, typeof(Screen).GetProperty("width").GetGetMethod());
+            match.Before(OpCodes.Ldarg_0);
+            match.After(OpCodes.Ret);
+            match.Verify();
+            code[match.Site] = new CodeInstruction(code[match.Site]) {
+                opcode = OpCodes.Call, operand = typeof(SceneResources).GetMethod("SubscribePreview")
+            };
             return code;
         }
 

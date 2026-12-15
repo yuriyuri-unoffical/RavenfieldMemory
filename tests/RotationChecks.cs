@@ -1,5 +1,6 @@
 // Compile with src/ScriptGuards.cs using the same references as QueueTests.
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -24,31 +25,32 @@ static class RotationChecks
         Check();
     }
 
-    static void Require(bool condition)
+    static void Reject(IEnumerable<CodeInstruction> invalid)
     {
-        if (!condition) throw new Exception("Unexpected rotation callback");
+        try { RotationGuard.Validate(invalid.ToList()); }
+        catch (MissingMethodException) { return; }
+        throw new Exception("Invalid rotation callback accepted");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void Check()
     {
         var target = ScriptHook.Target(typeof(CopyRotation), "LateUpdate",typeof(void));
+        if (!StartupPolicy.VerifiedBuild(target.Module.ModuleVersionId)) throw new NotSupportedException();
         ILGenerator il;
         var code = PatchProcessor.GetOriginalInstructions(target, out il);
         RotationGuard.Validate(code);
-        for(int i=0;i<code.Count;i++)
-        {
-            var bad = code.ToList();
-            bad[i] = new CodeInstruction(OpCodes.Nop);
-            bool failed=false;
-            try { RotationGuard.Validate(bad); }
-            catch (MissingMethodException) { failed=true; }
-            Require(failed);
-        }
-        Console.WriteLine("PASS rotation callback with seven negative controls");
+        var shifted = new List<CodeInstruction> { new CodeInstruction(OpCodes.Ldc_I4_0), new CodeInstruction(OpCodes.Pop) };
+        foreach (var c in code) { shifted.Add(new CodeInstruction(OpCodes.Nop)); shifted.Add(c); }
+        RotationGuard.Validate(shifted);
+        foreach (var op in code.Where(c => c.opcode != OpCodes.Nop))
+            Reject(code.Select(c => c == op ? new CodeInstruction(OpCodes.Nop) : c));
+        Reject(code.Concat(code));
+        Reject(new[] { new CodeInstruction(OpCodes.Br_S, il.DefineLabel()) }.Concat(code));
+        Reject(new[] { new CodeInstruction(OpCodes.Call, typeof(GC).GetMethod("Collect",Type.EmptyTypes)) }.Concat(code));
+        var set = typeof(Transform).GetProperty("rotation").GetSetMethod();
+        var wrong = typeof(Transform).GetProperty("localRotation").GetSetMethod();
+        Reject(code.Select(c => c.Calls(set) ? new CodeInstruction(OpCodes.Callvirt, wrong) : c));
+        Console.WriteLine("PASS shifted rotation callback, no skipped side effects, duplicate and invalid IL rejection");
     }
-}
-namespace RavenfieldMemory
-{
-    static class Plugin { public const string Verified="01e42e23-7b0e-4530-876b-1f40739138ce"; }
 }

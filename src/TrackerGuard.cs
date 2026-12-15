@@ -39,6 +39,7 @@ namespace RavenfieldMemory
             {
                 Shutdown();
                 logger.LogWarning("Tracker guard unavailable: " + ex.GetType().Name);
+                throw;
             }
         }
 

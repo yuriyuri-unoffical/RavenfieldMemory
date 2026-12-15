@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Reflection.Emit;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
@@ -10,7 +11,7 @@ namespace RavenfieldMemory
     {
         internal static MethodInfo Target(Type type, string name, Type returns, params Type[] parameters)
         {
-            if (type.Module.ModuleVersionId != new Guid(Plugin.Verified))
+            if (!StartupPolicy.PatchBuild(type.Module.ModuleVersionId))
                 throw new NotSupportedException();
             var method = AccessTools.DeclaredMethod(type, name, parameters);
             if (method == null || method.IsStatic || method.ReturnType != returns)
@@ -64,19 +65,24 @@ namespace RavenfieldMemory
             {
                 Shutdown();
                 if (logger != null) logger.LogWarning("Rotation guard unavailable: " + ex.GetType().Name);
+                throw;
             }
         }
 
         internal static void Validate(System.Collections.Generic.List<CodeInstruction> code)
         {
-            if (code.Count != 7 || code[0].opcode != System.Reflection.Emit.OpCodes.Ldarg_0 ||
-                !code[1].Calls(typeof(Component).GetProperty("transform").GetGetMethod()) ||
-                code[2].opcode != System.Reflection.Emit.OpCodes.Ldarg_0 ||
-                !code[3].LoadsField(typeof(CopyRotation).GetField("target")) ||
-                !code[4].Calls(typeof(Transform).GetProperty("rotation").GetGetMethod()) ||
-                !code[5].Calls(typeof(Transform).GetProperty("rotation").GetSetMethod()) ||
-                code[6].opcode != System.Reflection.Emit.OpCodes.Ret)
+            var rotation = typeof(Transform).GetProperty("rotation");
+            var target = AccessTools.DeclaredField(typeof(CopyRotation), "target");
+            if (target == null || target.IsStatic || target.FieldType != typeof(Transform))
                 throw new MissingMethodException("Unexpected rotation callback");
+            var match = new ILMatch(code, OpCodes.Callvirt, rotation.GetSetMethod());
+            match.Before(OpCodes.Callvirt, rotation.GetGetMethod());
+            match.Before(OpCodes.Ldfld, target);
+            match.Before(OpCodes.Ldarg_0);
+            match.Before(OpCodes.Call, typeof(Component).GetProperty("transform").GetGetMethod());
+            match.Before(OpCodes.Ldarg_0);
+            match.After(OpCodes.Ret);
+            match.Verify(true);
         }
 
         static bool Prefix(CopyRotation __instance)
