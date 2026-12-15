@@ -15,9 +15,10 @@
 
 [下载 0.9.1 插件 ZIP](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.1/RavenfieldMemory-plugin.zip) · [安装与回退](docs/INSTALL.zh-CN.md) · [已知限制](#已知限制) · [从源码构建](#build-from-source)
 
-**Verify v0.9.1 / 安装前核验**　[校验与源码审查指南](SECURITY.md) · [Verify-v0.9.1.ps1](Verify-v0.9.1.ps1) · [SHA256SUMS.txt](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.1/SHA256SUMS.txt) · [对应源码](https://github.com/yuriyuri-unoffical/RavenfieldMemory/tree/v0.9.1)
+**[VirusTotal · 0/68 detections · 2026-12-15](https://www.virustotal.com/gui/file/84c11a2828ef152456ac067f1e8a9be1e34b45581f179c208499ad5b8f10615b)**　[源码 / Source](https://github.com/yuriyuri-unoffical/RavenfieldMemory/tree/v0.9.1/src) · [核验指南 / Verification](SECURITY.md) · [SHA256SUMS.txt](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.1/SHA256SUMS.txt) · [Verify-v0.9.1.ps1](Verify-v0.9.1.ps1)
 
-Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with the v0.9.1 checksum list. [VirusTotal report for this DLL / 本版 DLL 扫描记录](https://www.virustotal.com/gui/file/84c11a2828ef152456ac067f1e8a9be1e34b45581f179c208499ad5b8f10615b) · 2026-12-15, 0/68. Scan results can change. 核对解压后 DLL 的哈希值。扫描仅反映当时的检测结果，无法保证安全。
+请将解压后 `RavenfieldMemory.dll` 的 SHA-256 与校验清单中同名文件的数值对照。<br>
+Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in the v0.9.1 checksum list.
 
 **源码公开 · 仅限非商业用途**　按 [PolyForm Noncommercial 1.0.0](LICENSE) 许可使用、修改和分享。分发时请附许可全文或链接，并保留 [署名声明](NOTICE.md)。许可仅覆盖本项目自有代码，不包含游戏、工坊内容或第三方依赖。
 
@@ -66,7 +67,7 @@ Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with the v0.9.1 chec
 
 ## 已知限制
 
-- 首次采集、模组更新或遇到不适合按需加载的包时，仍需游戏正常加载资源。内存保护只能暂停新的加载请求，无法保证所有模组组合都能在当前内存下运行。若多次重启仍停在同一处，请减少启用的模组。
+- 首次采集、模组更新或遇到不适合按需加载的包时，游戏仍需完整加载资源。触发内存保护后，插件会暂停新的加载任务，已开始的任务仍会占用内存。若多次重启仍停在同一处，请减少启用的模组。
 - 暂不支持 RavenM 联机。检测到 RavenM 时，插件仅在本次运行中关闭 `TwoStageLoading`，不会因此停用其他独立优化。
 - 进入主菜单后，如果看到降级提示，请查看原因。点右上角的 `X` 可手动关闭，提示也会在约 12 秒后自动消失。详情见 `BepInEx/LogOutput.log`。若启动时无法写入 `BepInEx/RavenfieldMemory/Catalog/`，插件会停用两阶段加载。
 - 部分 Mod 或插件会在菜单阶段直接读取资源。可先关闭 `TwoStageLoading`。若要停用全部优化，在 `[General]` 下设置 `ObserveOnly = true` 后重启。
@@ -189,7 +190,7 @@ ScriptReport 按脚本、行号、错误类型与场景段统计。默认只看 
 
 TraceSurvivors 日志的各类对象按“当前总数/较早代次且连续可见的数量”显示。首次加载前的对象只计入总数。textSnapshot 是加载器保留的文本快照长度及其中早期对象数量。configOutsideList 表示未出现在当前变更器列表的配置键。两者均只读。扫描通过整数 ID 对比相邻快照，每张表最多 20 万条，超过时停止追踪。未被采样到的生灭、ID 复用、其他场景或脚本新建对象会影响判读。一次扫描只能表明对象可见，不能证明全部持有关系。
 
-RetireChangedSelection 允许跨选择核对，在整个项目进出选择时保留其表以供旧存档解析。内容暂时缺失、回调失败、含战役组件或有补丁的批次跳过清理。没有删除变更器配置键。RetireReplaced 完成来源、顺序和引用核验，等待游戏的内容初始化回调正常返回后再次核验。CollectAfterReload 只能在确实移除了旧登记引用时触发，首次启动、普通连局、改选或加载失败均不会据此触发。该功能可能使菜单短暂停顿。它不强制销毁对象，也不保证其他插件不会依赖 Unity 当前判为闲置的资源。
+RetireChangedSelection 允许跨选择核对，在整个项目进出选择时保留其表以供旧存档解析。内容暂时缺失、回调失败、含战役组件或有补丁的批次跳过清理。没有删除变更器配置键。RetireReplaced 完成来源、顺序和引用核验，等待游戏的内容初始化回调正常返回后再次核验。CollectAfterReload 只能在确实移除了旧登记引用时触发，首次启动、普通连局、改选或加载失败均不会据此触发。插件调用 `Resources.UnloadUnusedAssets()`，由 Unity 判断哪些资源可以回收。此时菜单可能会短暂停顿。如果其他插件在重载后缺少资源，请关闭 `CollectAfterReload` 并重启游戏。
 
 ## 图标兼容范围
 
