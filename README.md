@@ -19,6 +19,8 @@
 
 **0.9.2 picker fixes**　Keep your 0.9.1 catalog. Skin previews resume when entries become visible again after filtering, searching or leaving the page. If a skin or vehicle package fails to load, the entry keeps its name. After changing mods, use **RELOAD MOD CONTENT** and reopen the picker to see the updated list.
 
+**[VirusTotal · 0/68 detections · 2026-12-16](https://www.virustotal.com/gui/file/44af88ef26cd2be777f427833b9abeaf6f819176ef0c806259fbf1fc5659c64a)** · [v0.9.2 源码 / Source](https://github.com/yuriyuri-unoffical/RavenfieldMemory/tree/v0.9.2/src) · [SHA256SUMS.txt](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.2/SHA256SUMS.txt)
+
 请将解压后 `RavenfieldMemory.dll` 的 SHA-256 与校验清单中同名文件的数值对照。<br>
 Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in the v0.9.2 checksum list.
 

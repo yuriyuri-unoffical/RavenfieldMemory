@@ -6,7 +6,7 @@
 44af88ef26cd2be777f427833b9abeaf6f819176ef0c806259fbf1fc5659c64a
 ```
 
-[Source / 源码](src/) · [Verify-v0.9.2.ps1](Verify-v0.9.2.ps1)
+**[VirusTotal · 0/68 detections · 2026-12-16](https://www.virustotal.com/gui/file/44af88ef26cd2be777f427833b9abeaf6f819176ef0c806259fbf1fc5659c64a)** · [v0.9.2 源码 / Source](https://github.com/yuriyuri-unoffical/RavenfieldMemory/tree/v0.9.2/src) · [SHA256SUMS.txt](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.2/SHA256SUMS.txt) · [Verify-v0.9.2.ps1](Verify-v0.9.2.ps1)
 
 请将解压后 `RavenfieldMemory.dll` 的 SHA-256 与上方校验值对照。压缩包的校验值另列在 `SHA256SUMS.txt` 中。
 
