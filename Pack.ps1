@@ -11,14 +11,17 @@ $out = Join-Path $root 'dist'
 $buildDir = Join-Path $root 'build'
 if ($Deterministic) {
     & "$root\Build.ps1" -Deterministic -Game $Game -RoslynCsc $RoslynCsc | Out-Null
-    $out = Join-Path $out '0.9.1'
+    $out = Join-Path $out '0.9.2'
     $buildDir = Join-Path $buildDir 'deterministic'
 } elseif ($RoslynCsc -or $PSBoundParameters.ContainsKey('Game')) {
     throw 'Use -Game or -RoslynCsc with -Deterministic.'
+} else {
+    $out = Join-Path $out '0.9.2-dev'
 }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $sources = @(
-    'SECURITY.md','Verify-v0.9.1.ps1','docs/WORKSHOP-0.9.1.txt',
+    'SECURITY.md','Verify-v0.9.2.ps1','docs/WORKSHOP-0.9.2.txt',
+    'tests/SkinPreviewChecks.cs','tests/PickerReloadChecks.cs',
     'src/StartupPolicy.cs','tests/StartupChecks.cs','tests/MemoryPauseChecks.cs','tests/CatalogLoadingChecks.cs',
     'src/ILMatch.cs','tests/UpdateGuardChecks.cs','tests/IconILChecks.cs','tests/CatalogContractChecks.cs','tests/CatalogILChecks.cs',
     'docs/benchmarks/README.md','docs/benchmarks/menu.csv','docs/benchmarks/rounds.csv','docs/INSTALL.zh-CN.md','tests/CatalogRetentionChecks.cs',
@@ -90,7 +93,7 @@ function Write-LocalZip {
 }
 $binary=Get-Item -LiteralPath "$buildDir\RavenfieldMemory.dll"
 if ($Deterministic) {
-    foreach ($item in $binary.FullName,"$buildDir\inputs.sha256","$root\Verify-v0.9.1.ps1","$root\SECURITY.md") {
+    foreach ($item in $binary.FullName,"$buildDir\inputs.sha256","$root\Verify-v0.9.2.ps1","$root\SECURITY.md") {
         Copy-Item -LiteralPath $item -Destination $out -Force
     }
 }
@@ -105,7 +108,7 @@ $hashes=@(
     Write-LocalZip 'RavenfieldMemory-plugin.zip' ([ordered]@{'BepInEx/plugins/RavenfieldMemory/LICENSE'=(Join-Path $root 'LICENSE');'BepInEx/plugins/RavenfieldMemory/NOTICE.md'=(Join-Path $root 'NOTICE.md');'BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll'=$binary.FullName})
     Get-FileHash -LiteralPath $binary.FullName
     if ($Deterministic) {
-        Get-FileHash -LiteralPath "$out\inputs.sha256","$out\SECURITY.md","$out\Verify-v0.9.1.ps1"
+        Get-FileHash -LiteralPath "$out\inputs.sha256","$out\SECURITY.md","$out\Verify-v0.9.2.ps1"
     }
 )
 $hashes | ForEach-Object {"$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"} | Set-Content "$out\SHA256SUMS.txt" -Encoding ASCII

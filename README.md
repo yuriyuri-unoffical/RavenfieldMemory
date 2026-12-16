@@ -1,4 +1,4 @@
-# Ravenfield Memory 0.9.1
+# Ravenfield Memory 0.9.2
 
 ## 安装前必读 / Before you install
 
@@ -13,12 +13,14 @@
 
 **给装了上百个 Mod 的《战地模拟器》玩家。** 先看目录和缩略图，等选好阵容再加载模型、贴图和音频。同一阵容换图时，内存允许就直接复用上一局的资源。
 
-[下载 0.9.1 插件 ZIP](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.1/RavenfieldMemory-plugin.zip) · [安装与回退](docs/INSTALL.zh-CN.md) · [已知限制](#已知限制) · [从源码构建](#build-from-source)
+[发布文件 / Releases](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases) · [安装与回退](docs/INSTALL.zh-CN.md) · [核验指南 / Verification](SECURITY.md) · [Verify-v0.9.2.ps1](Verify-v0.9.2.ps1) · [从源码构建](#build-from-source)
 
-**[VirusTotal · 0/68 detections · 2026-12-15](https://www.virustotal.com/gui/file/84c11a2828ef152456ac067f1e8a9be1e34b45581f179c208499ad5b8f10615b)**　[源码 / Source](https://github.com/yuriyuri-unoffical/RavenfieldMemory/tree/v0.9.1/src) · [核验指南 / Verification](SECURITY.md) · [SHA256SUMS.txt](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.1/SHA256SUMS.txt) · [Verify-v0.9.1.ps1](Verify-v0.9.1.ps1)
+**0.9.2 选择菜单修复**　沿用 0.9.1 的目录，无需清缓存。筛选、搜索或返回打断皮肤预览时，重新显示格子会继续加载。皮肤或载具包读取失败时，格子保留真实名称。更改 Mod 后点 **RELOAD MOD CONTENT**，再打开选择页查看新列表。
+
+**0.9.2 picker fixes**　Keep your 0.9.1 catalog. Skin previews resume when entries become visible again after filtering, searching or leaving the page. If a skin or vehicle package fails to load, the entry keeps its name. After changing mods, use **RELOAD MOD CONTENT** and reopen the picker to see the updated list.
 
 请将解压后 `RavenfieldMemory.dll` 的 SHA-256 与校验清单中同名文件的数值对照。<br>
-Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in the v0.9.1 checksum list.
+Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in the v0.9.2 checksum list.
 
 **源码公开 · 仅限非商业用途**　按 [PolyForm Noncommercial 1.0.0](LICENSE) 许可使用、修改和分享。分发时请附许可全文或链接，并保留 [署名声明](NOTICE.md)。许可仅覆盖本项目自有代码，不包含游戏、工坊内容或第三方依赖。
 
@@ -52,7 +54,7 @@ Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in th
 1. **菜单只登记需要的信息。** 原版在进菜单前就加载启用的内容包。首次运行时，插件从游戏取得条目和缩略图。以后用文件大小、修改时间和头部摘要检查变动，新增或更新的包重新采集。遇到缺失、损坏或不支持的目录记录，交给游戏正常加载。
 2. **预览和开局时补齐资源。** 预览时加载对应模型，开局时按双方阵容和启用的变更器，最多四路并发加载。模型和脚本对象填回原来的条目，尽量保留预设和脚本已有的引用。[两阶段加载细节](docs/M2.zh-CN.md)
 3. **连局保留能复用的包。** Smart 在内存充足时保留上一局资源。换装先释放不再需要的包，再补齐新增部分。内存紧张或回菜单满 5 分钟时回收，保护当前预览。
-4. **减少重复驻留。** 工坊图标按需解码，上传后释放 CPU 副本。静态网格优化在 0.9.1 新配置中默认关闭。手动开启后会排除碰撞等仍需读取数据的用途。可选的本地工具能增量构建 LZ4 分块缓存，并让符合条件的长音频压缩驻留。[工坊和本地 Mods 缓存步骤](docs/INSTALL.zh-CN.md#可选加速)
+4. **减少重复驻留。** 工坊图标按需解码，上传后释放 CPU 副本。静态网格优化在 0.9.2 新配置中默认关闭。手动开启后会排除碰撞等仍需读取数据的用途。可选的本地工具能增量构建 LZ4 分块缓存，并让符合条件的长音频压缩驻留。[工坊和本地 Mods 缓存步骤](docs/INSTALL.zh-CN.md#可选加速)
 5. **清理退局后仍被引用的资源。** 寻路线程结束后解除旧节点数组引用，修正 Lua 对象缓存对失效对象的判断，并处理残留的渲染纹理和重复战绩回调。[跨局内存追踪](docs/RETENTION.zh-CN.md)
 
 早期专项测试中，[地图 B 进入时间从 44.60 秒降至 12.54 秒，第三次退局失效 Lua 代理从 4,528 降至 0](docs/M1-RESULTS.zh-CN.md)。另一次[寻路清理对照](docs/RETENTION.zh-CN.md)中，第三次退局清理从 1,038 ms 降至 388 ms。这些测试的版本和配置与上面的 0.9.0 复测不同。
@@ -62,7 +64,7 @@ Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in th
 关闭游戏，安装 BepInEx 5 x64 后，把插件 ZIP 解压到含 `ravenfield.exe` 的目录。仅保留一份 `BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll`。工坊更新后需要重新解压插件，升级保留已有配置。日常使用无需 Python。
 
 - **采集目录时**，`Indexing new mods` 表示插件正在登记新包。若出现 `Loading paused`，下次启动仍可复用已写入的目录记录。选择 `Quit Safely & Restart (Recommended)` 只会退出游戏，请从 Steam 手动重新启动。也可以释放内存，等待队列自动恢复。`Continue Anyway` 只跳过本次暂停，内存不足时继续加载可能导致卡死或崩溃。
-- **已有配置时**，检查 `BepInEx/config/org.ravenfield.memory.cfg`。0.9.1 的新配置在 `[Memory]` 下默认使用 `ReleaseStaticMeshes = false`。旧版若已设为 `true`，升级会保留该值。若某些 Mod 需要读取网格顶点，可改为 `false` 后重启。
+- **已有配置时**，检查 `BepInEx/config/org.ravenfield.memory.cfg`。0.9.2 的新配置在 `[Memory]` 下默认使用 `ReleaseStaticMeshes = false`。旧版若已设为 `true`，升级会保留该值。若某些 Mod 需要读取网格顶点，可改为 `false` 后重启。
 - **开局失败时**，记录 `Failed to load` 后的文件名和原因，点 `Close` 返回菜单。若已标记该包交给游戏原生加载，请重启游戏。若标记写入失败或问题反复出现，将 `[Loading]` 下的 `TwoStageLoading` 改为 `false` 并重启。
 
 ## 已知限制
@@ -76,7 +78,7 @@ Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in th
 
 ## 运行与停用
 
-0.9.1 默认支持两份已核验的 Assembly-CSharp，旧版 MVID 以 `01e42e23` 开头，Steam 正式版 27380233 以 `49372f45` 开头。两版都无需修改配置。插件核对完整 MVID、Unity 2020.3.49f1、Windows x64 与 BepInEx 5。仅当 BepInEx 成功加载插件时才能显示降级提示。
+0.9.2 默认支持两份已核验的 Assembly-CSharp，旧版 MVID 以 `01e42e23` 开头，Steam 正式版 27380233 以 `49372f45` 开头。两版都无需修改配置。插件核对完整 MVID、Unity 2020.3.49f1、Windows x64 与 BepInEx 5。仅当 BepInEx 成功加载插件时才能显示降级提示。
 
 **Future Steam updates**  Both reviewed builds work with the defaults. Unknown builds are inactive by default. On the same Unity version, advanced users can try `[General]` → `AllowUnverifiedBuild = true` and restart. Compatibility mode checks patch targets, skips incompatible modules and uses a separate catalog per unverified build. The first scan can use more RAM. Check `BepInEx/LogOutput.log` for skipped modules. If problems occur, reset the option to `false` and restart.
 
@@ -86,7 +88,7 @@ Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in th
 4. 更改 `BepInEx/config/org.ravenfield.memory.cfg` 后重启。若有图标或兼容问题，可用 ObserveOnly 排查。完全停用只需退出游戏，把本插件文件夹移出 plugins。
 5. 本插件不改变订阅、启用项、存档和原始文件。读取像素的其他插件可能依赖图标保留 CPU 副本，或者要求启动时图标已经可用。需要在登记阶段读像素时，关闭 OnDemand 和 ReleaseCpuCopy 两项，或启用 ObserveOnly。只关闭 ReleaseCpuCopy 仍会延迟取图。浏览大量图片后部分贴图仍会留在内存。
 
-## 0.9.1 配置默认值
+## 0.9.2 配置默认值
 
 下表是新配置的默认值。升级会保留已有设置。已安装本地分块缓存时，首次生成配置会自动打开 `BundleCache` 和 `VerifyAhead`。
 
@@ -227,7 +229,7 @@ RetireChangedSelection 允许跨选择核对，在整个项目进出选择时保
 
 ## Build from source
 
-Use Windows PowerShell or PowerShell 7 with .NET Framework 4.x, Visual Studio 2022 Build Tools (Roslyn), and the stable 64-bit Steam game with BepInEx 5 installed. Run these commands in the extracted v0.9.1 source directory. The build references local game assemblies without copying them. It does not download or install files into the game.
+Use Windows PowerShell or PowerShell 7 with .NET Framework 4.x, Visual Studio 2022 Build Tools (Roslyn), and the stable 64-bit Steam game with BepInEx 5 installed. Run these commands in the extracted v0.9.2 source directory. The build references local game assemblies without copying them. It does not download or install files into the game.
 
 ```powershell
 $env:RAVENFIELD_DIR = '<your Ravenfield directory>'
@@ -235,7 +237,7 @@ $env:RAVENFIELD_DIR = '<your Ravenfield directory>'
 .\Pack.ps1 -Deterministic -Game $env:RAVENFIELD_DIR
 ```
 
-The v0.9.1 release archives and checksums go to `dist/0.9.1/`. Use [Verify-v0.9.1.ps1](Verify-v0.9.1.ps1) with the [verification guide](SECURITY.md) to check the extracted release DLL.
+The v0.9.2 release archives and checksums go to `dist/0.9.2/`. Use [Verify-v0.9.2.ps1](Verify-v0.9.2.ps1) with the [verification guide](SECURITY.md) to check the extracted release DLL.
 
 Run `.\Test.ps1` without a configured game path for the synthetic tests. Pass `-Scan <mod folder>` alongside `-Game` for an optional read-only header census. To compile only, use `.\Build.ps1 -Game '<your Ravenfield directory>'`. The built DLL is under `build/`.
 

@@ -164,7 +164,11 @@ namespace RavenfieldMemory
         static bool VehicleImage(VehicleEntryObject __instance)
         {
             var row = (VehicleEntryData)__instance.entryData;
-            return row.texture || row.vehicle.prefab || (__instance.gameObject.activeInHierarchy && Vehicle(row.vehicle));
+            if (row.texture || row.vehicle.prefab) return true;
+            if (!__instance.gameObject.activeInHierarchy) return false;
+            if (Vehicle(row.vehicle)) return true;
+            CatalogPreview.PreviewUnavailable(__instance);
+            return false;
         }
 
         // Keep the original viewport check. A cold prefab is a cache miss, never a null dictionary key.

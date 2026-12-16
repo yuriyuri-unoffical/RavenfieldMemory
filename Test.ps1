@@ -53,6 +53,8 @@ try{
         Write-Output "PASS catalog access audit ($($bindings.sites.Count) sites)"
         Invoke-LocalCheck CatalogContractChecks @('src\Catalog\CatalogContract.cs') @("/reference:$core\Mono.Cecil.dll") @($core,$managed)
         Invoke-LocalCheck CatalogILChecks @() $options @($core,$managed)
+        Invoke-LocalCheck SkinPreviewChecks @('src\ILMatch.cs','src\Catalog\SkinPreview.cs') $options @($core,$managed)
+        Invoke-LocalCheck PickerReloadChecks @('src\Catalog\PickerReload.cs') $options @($core,$managed)
         Invoke-LocalCheck PathBuffersChecks @('src\Retention\PathBuffers.cs') $options @($core,$managed)
         Invoke-LocalCheck PathPoolsChecks @('src\Retention\PathPools.cs') $options @($core,$managed)
         Invoke-LocalCheck EventRootsChecks @('src\Retention\EventRoots.cs') $options @($core,$managed)

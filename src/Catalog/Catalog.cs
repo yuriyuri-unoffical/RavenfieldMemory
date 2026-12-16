@@ -42,6 +42,11 @@ namespace RavenfieldMemory
             {
                 CatalogAccess.Install(harmony);
                 CatalogRecord.Install(harmony);
+                if (StartupPolicy.VerifiedBuild(typeof(ModManager).Module.ModuleVersionId))
+                {
+                    SkinPreview.Install(harmony);
+                    PickerReload.Install(harmony);
+                }
                 harmony.Patch(AccessTools.Method(typeof(ModManager), "GetTextAssetBundleId"),
                     prefix: new HarmonyMethod(typeof(Catalog), "ScriptBundle"));
                 harmony.Patch(AccessTools.Method(typeof(ModManager), "TextAssetSourceIsRegistered"),

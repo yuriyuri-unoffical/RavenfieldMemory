@@ -22,7 +22,7 @@ namespace RavenfieldMemory
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Id = "org.ravenfield.memory";
-        public const string Version = "0.9.1";
+        public const string Version = "0.9.2";
         bool supported, verified, monitor, icons, reload, queue, disabled, catalog;
         bool tracker, rotation, retry, objectCache, scenes, snapshot, animation, census, played, previews, shaders, events, routes;
         ReloadMaintenance maintenance;

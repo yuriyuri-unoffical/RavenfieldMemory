@@ -68,10 +68,23 @@ namespace RavenfieldMemory
 
         static bool SkinImage(SkinEntryObject __instance)
         {
+            if (!SkinPreview.Begin(__instance)) return false;
             var skin = __instance.CastedEntry.skin;
-            if (!CatalogAccess.Skin(skin)) return false;
+            if (!CatalogAccess.Skin(skin))
+            {
+                PreviewUnavailable(__instance);
+                return false;
+            }
             Thumbnail(skin);
             return true;
+        }
+
+        // Keep the game's no_item graphic and the real, searchable name.
+        // Vehicle entries use a RawImage, not the base class's Image component.
+        internal static void PreviewUnavailable(PickerEntryObject row)
+        {
+            if (!row.image && row.entryData != null && row.gameObject.activeInHierarchy)
+                row.SetTitleAndImage(row.entryData.GetName());
         }
 
         static Package Touch(object entry)

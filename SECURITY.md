@@ -1,12 +1,12 @@
-# Reviewing Ravenfield Memory v0.9.1
+# Reviewing Ravenfield Memory v0.9.2
 
-**DLL SHA-256 / 插件校验值** · 227,840 bytes
+**DLL SHA-256 / 插件校验值** · 234,496 bytes
 
 ```text
-84c11a2828ef152456ac067f1e8a9be1e34b45581f179c208499ad5b8f10615b
+44af88ef26cd2be777f427833b9abeaf6f819176ef0c806259fbf1fc5659c64a
 ```
 
-**[VirusTotal · 0/68 detections · 2026-12-15](https://www.virustotal.com/gui/file/84c11a2828ef152456ac067f1e8a9be1e34b45581f179c208499ad5b8f10615b)** · [v0.9.1 source](https://github.com/yuriyuri-unoffical/RavenfieldMemory/tree/v0.9.1/src) · [SHA256SUMS.txt](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.1/SHA256SUMS.txt)
+[Source / 源码](src/) · [Verify-v0.9.2.ps1](Verify-v0.9.2.ps1)
 
 请将解压后 `RavenfieldMemory.dll` 的 SHA-256 与上方校验值对照。压缩包的校验值另列在 `SHA256SUMS.txt` 中。
 
@@ -18,7 +18,7 @@ Extract `RavenfieldMemory-plugin.zip` into a temporary folder. From that folder,
 (Get-FileHash -Algorithm SHA256 -LiteralPath '.\BepInEx\plugins\RavenfieldMemory\RavenfieldMemory.dll').Hash
 ```
 
-Compare the result with the DLL hash above. The ZIP files have separate entries in `SHA256SUMS.txt`. If the DLL hash differs, check the version and download source before installing. You can also use [Verify-v0.9.1.ps1](Verify-v0.9.1.ps1).
+Compare the result with the DLL hash above. The ZIP files have separate entries in `SHA256SUMS.txt`. If the DLL hash differs, check the version and download source before installing. You can also use [Verify-v0.9.2.ps1](Verify-v0.9.2.ps1).
 
 ## Rebuild from the source archive
 
@@ -26,7 +26,7 @@ Extract `RavenfieldMemory-source.zip` and open PowerShell in the extracted `Rave
 
 ```powershell
 .\Build.ps1 -Deterministic -Game '<your Ravenfield directory>'
-.\Verify-v0.9.1.ps1 -Dll '<extracted release DLL>' -RebuiltDll '.\build\deterministic\RavenfieldMemory.dll'
+.\Verify-v0.9.2.ps1 -Dll '<extracted release DLL>' -RebuiltDll '.\build\deterministic\RavenfieldMemory.dll'
 ```
 
 Omit `-RebuiltDll` for a release-only check. Both checks require an exact SHA-256 match without masking the timestamp, module ID or any other bytes. The script reads files as data and never loads the assemblies. The separate legacy compiler used by `Test.ps1` produces a different development DLL.

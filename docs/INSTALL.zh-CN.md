@@ -1,4 +1,4 @@
-# Ravenfield Memory 0.9.1 安装与回退
+# Ravenfield Memory 0.9.2 安装与回退
 
 ## 安装前必读 / Before you install
 
@@ -14,13 +14,21 @@
 ## 安装或更新
 
 1. 关闭游戏，先安装 BepInEx 5 x64。如装过 RF Load Guard 或 RF Pooled 等旧实验版，先移出插件目录并备份。升级时只保留一份 `RavenfieldMemory.dll`。
-2. 从 [GitHub 0.9.1 发布页](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/tag/v0.9.1) 下载 `RavenfieldMemory-plugin.zip`，或订阅后在 Steam 库的 `steamapps/workshop/content/636480/3855959144/` 找到同名文件。按[校验指南](../SECURITY.md)核对解压后的 DLL。
+2. 从 [GitHub 发布页](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases) 下载 `RavenfieldMemory-plugin.zip`，或订阅后在 Steam 库的 `steamapps/workshop/content/636480/3855959144/` 找到同名文件。按[校验指南](../SECURITY.md)核对解压后的 DLL。
 3. 把压缩包解压到含 `ravenfield.exe` 的目录。确认 `BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll` 存在。工坊更新后需要手动重新解压。若要自动启用下方的可选缓存，请在首次生成配置前建好。
 4. 启动游戏，看到 `Indexing new mods` 时，插件正在采集新模组，首次可能要等几分钟。已完成的记录会逐包保存，后续启动时复用。新增、更新或不适合按需加载的模组仍可能需要完整加载。开局出现 `Loading mods` 时请等待进度完成。
 
+## 0.9.2 选择菜单
+
+从 0.9.1 升级时只需替换 DLL，已有目录可继续使用。以下修复随已核验构建的两阶段加载生效。
+
+- 筛选、搜索或返回打断皮肤预览后，再次显示该格时会继续加载。
+- 皮肤或载具包读取失败时，格子保留真实名称。退出游戏前可在 BepInEx/LogOutput.log 搜索 `Catalog hydrate failed`，查看包名和原因。待工坊下载完成后重新启动游戏。
+- 在 MODS 页切换项目后，点 **RELOAD MOD CONTENT** 并等重载完成，再打开选择页。已关闭的项目仍可在 MODS 管理页重新启用。
+
 ## 后续游戏热修
 
-0.9.1 默认支持旧版 `01e42e23` 和 Steam 正式版 27380233 的 `49372f45`，这里显示的是游戏程序集 MVID 的前八位。两版都不用开实验开关。
+0.9.2 默认支持旧版 `01e42e23` 和 Steam 正式版 27380233 的 `49372f45`，这里显示的是游戏程序集 MVID 的前八位。两版都不用开实验开关。
 
 以后若更新导致日志显示未知 MVID，建议优先使用对应的已核验插件版本。想提前试用时，关游戏，在 `BepInEx/config/org.ravenfield.memory.cfg` 的 `[General]` 下将 `AllowUnverifiedBuild = false` 改为 `true` 并重启。仍需 Windows x64、BepInEx 5 和 Unity 2020.3.49f1。此选项不会绕过 RavenM 冲突检查。
 
@@ -37,7 +45,7 @@
 
 ## 配置与已知限制
 
-修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.1 **新配置**的默认值。
+修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.2 **新配置**的默认值。
 
 | 分组 | 默认设置 | 说明 |
 |---|---|---|
