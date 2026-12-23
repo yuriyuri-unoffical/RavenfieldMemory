@@ -22,7 +22,7 @@ namespace RavenfieldMemory
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Id = "org.ravenfield.memory";
-        public const string Version = "0.9.2";
+        public const string Version = "0.9.3";
         bool supported, verified, monitor, icons, reload, queue, disabled, catalog;
         bool tracker, rotation, retry, objectCache, scenes, snapshot, animation, census, played, previews, shaders, events, routes;
         ReloadMaintenance maintenance;
@@ -215,7 +215,7 @@ namespace RavenfieldMemory
                     return;
                 }
                 Attempt("two-stage loading", delegate {
-                    Catalog.Install(this, Logger, policy, meshes);
+                    Catalog.Install(this, Logger, policy, meshes, reserve, reserve + 1536, free);
                     catalog = true;
                     Admission.ColdHit = CatalogStore.Hit;
                 });
@@ -375,6 +375,7 @@ namespace RavenfieldMemory
                     Logger.LogWarning("Menu maintenance stopped: " + ex.GetType().Name);
                 }
             }
+            if (catalog) Catalog.PreviewTick();
             if ((!monitor || disabled) && !scenes && !catalog && retention == null) return;
             float now = Time.realtimeSinceStartup;
             if (now < next) return;

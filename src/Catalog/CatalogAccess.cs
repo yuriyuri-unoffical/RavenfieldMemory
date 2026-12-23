@@ -163,6 +163,11 @@ namespace RavenfieldMemory
 
         static bool VehicleImage(VehicleEntryObject __instance)
         {
+            if (VehiclePreview.Active)
+            {
+                VehiclePreview.Offer(__instance, fromDequeue: true);
+                return false;
+            }
             var row = (VehicleEntryData)__instance.entryData;
             if (row.texture || row.vehicle.prefab) return true;
             if (!__instance.gameObject.activeInHierarchy) return false;

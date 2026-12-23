@@ -26,6 +26,8 @@ namespace RavenfieldMemory
         internal VehicleEntryData[] Vehicles = new VehicleEntryData[0];
         internal VehicleEntryData[] VehicleMetadata = new VehicleEntryData[0];
         internal string[] VehiclePrefabNames = new string[0];
+        internal int[] VehicleUniqueIds = new int[0];
+        Texture2D[] indexedVehicleImages = new Texture2D[0];
         ModInformation mod;
         int requiredVersion;
         IVehicleContentProvider[] providers;
@@ -239,6 +241,8 @@ namespace RavenfieldMemory
             Vehicles = new VehicleEntryData[Count(r)];
             VehicleMetadata = new VehicleEntryData[Vehicles.Length];
             VehiclePrefabNames = new string[Vehicles.Length];
+            VehicleUniqueIds = new int[Vehicles.Length];
+            indexedVehicleImages = new Texture2D[Vehicles.Length];
             providerIndex = new int[Vehicles.Length];
             for (int i = 0; i < Vehicles.Length; i++)
             {
@@ -246,6 +250,7 @@ namespace RavenfieldMemory
                 if ((uint)providerIndex[i] >= providers.Length) throw new InvalidDataException("Invalid provider");
                 int id = r.ReadInt32();
                 var v = VehicleMod.allVehicles[id];
+                VehicleUniqueIds[i] = id;
                 VehiclePrefabNames[i] = names[id];
                 bool turret = r.ReadBoolean();
                 int slot = r.ReadInt32();
@@ -255,7 +260,7 @@ namespace RavenfieldMemory
                 e.name = r.ReadString();
                 e.defaultRarityTier = (RarityTier)r.ReadInt32();
                 e.modifiedRarityTier = (RarityTier)r.ReadInt32();
-                Vehicles[i].texture = ReadImage(r);
+                Vehicles[i].texture = indexedVehicleImages[i] = ReadImage(r);
             }
         }
 
@@ -359,8 +364,8 @@ namespace RavenfieldMemory
                 Object.Destroy(e.uiSprite.texture);
                 Object.Destroy(e.uiSprite);
             }
-            foreach (var e in Vehicles)
-                if (e != null && e.texture) Object.Destroy(e.texture);
+            foreach (var texture in indexedVehicleImages)
+                if (texture) Object.Destroy(texture);
             DisposeExtras();
             if (Root) Object.Destroy(Root);
         }

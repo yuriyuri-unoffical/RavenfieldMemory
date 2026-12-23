@@ -1,0 +1,16 @@
+Ravenfield Memory 0.9.3
+BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll
+
+1. 仅 Windows 64 位 + Steam 正式版 + BepInEx 5。暂不支持 Beta、Linux、macOS 和 RavenM 联机。
+2. 订阅只下载 ZIP。先装 BepInEx 5，再按上方路径放 DLL。
+3. 首次采集内存占用接近原版。8–16 GB 电脑遇提示请安全退出，手动重启游戏。通常第二次可复用记录，可分多次采集。
+4. 不改系统文件、注册表、存档或工坊原件。卸载请关游戏并删除插件文件夹。
+
+1. Windows x64 + Steam stable + BepInEx 5 only. No Beta, Linux, macOS or RavenM multiplayer.
+2. Subscribing only downloads the ZIP. Install BepInEx 5 and place the DLL as above.
+3. First scan RAM use may match vanilla. On 8–16 GB PCs, quit safely if prompted and relaunch manually. The second launch usually saves RAM. Scans may take several runs.
+4. No changes to system files, registry, saves or Workshop mods. To uninstall, exit and remove the plugin folder.
+
+0.9.3
+载具列表优先加载可见格子的预览，已生成的模组载具缩略图可在下次启动时复用。修复快速筛选后部分皮肤一直显示 WAOW 的问题。升级可沿用 0.9.2 的目录缓存。
+The vehicle picker loads visible previews first and can reuse cached mod vehicle thumbnails on later launches. Fixed skin previews getting stuck on WAOW after rapid filtering. You can keep your 0.9.2 catalog.

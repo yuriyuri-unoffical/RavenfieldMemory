@@ -11,6 +11,7 @@ namespace RavenfieldMemory
         static readonly string DefaultRoot = Path.Combine(Paths.BepInExRootPath, "RavenfieldMemory", "Catalog");
         static string Root = DefaultRoot;
         static string Folder = Path.Combine(Root, "v2");
+        internal static string ThumbnailFolder { get { return Path.Combine(Root, "thumbs", "v1"); } }
 
         // Return true for the first scan, including a retry after an empty run.
         internal static bool PrepareDirectory(Guid trialBuild)

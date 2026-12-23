@@ -796,15 +796,58 @@ namespace RavenfieldMemory
             return Complete<AssetBundle>(request, () => request.assetBundle, b => b, AssetBundle.LoadFromFile);
         }
 
+        internal static bool TryReadResultAsync(AssetBundleCreateRequest request, out AssetBundle bundle,
+            out AssetBundleCreateRequest retry)
+        {
+            return CompleteAsync(request, () => request.assetBundle, b => b, AssetBundle.LoadFromFileAsync,
+                out bundle, out retry);
+        }
+
+        internal static bool CompleteAsync<T, TRequest>(object request, Func<T> read, Func<T, bool> valid,
+            Func<string, TRequest> reopen, out T result, out TRequest retry)
+            where T : class where TRequest : class
+        {
+            retry = null;
+            string source;
+            if (!pending.TryGetValue(request, out source))
+            {
+                result = read();
+                return true;
+            }
+            pending.Remove(request);
+            try
+            {
+                result = read();
+                if (valid(result)) { Hit(source); return true; }
+            }
+            catch (Exception) { }
+            Report(true);
+            result = null;
+            // This request is for the original RFC, so it deliberately has no pending entry.
+            retry = reopen(source);
+            return false;
+        }
+
         internal static void DiscardContent(AssetBundleCreateRequest request)
+        {
+            DiscardContent(request, null);
+        }
+
+        internal static void DiscardContent(AssetBundleCreateRequest request, Action onDone)
         {
             pending.Remove(request);
             // Never call ReadResult for an abandoned request: it may synchronously
             // retry the original RFC after the user has returned to the menu.
-            request.completed += delegate {
-                var abandoned = request.assetBundle;
-                if (abandoned) abandoned.Unload(true);
+            Action discard = delegate {
+                try
+                {
+                    var abandoned = request.assetBundle;
+                    if (abandoned) abandoned.Unload(true);
+                }
+                finally { if (onDone != null) onDone(); }
             };
+            if (request.isDone) discard();
+            else request.completed += delegate { discard(); };
         }
 
         internal static string Summary()

@@ -1,12 +1,12 @@
-# Reviewing Ravenfield Memory v0.9.2
+# Reviewing Ravenfield Memory v0.9.3
 
-**DLL SHA-256 / 插件校验值** · 234,496 bytes
+**DLL SHA-256 / 插件校验值** · 260,096 bytes
 
 ```text
-44af88ef26cd2be777f427833b9abeaf6f819176ef0c806259fbf1fc5659c64a
+286b8e9629ed38516e393f88894907c49f0513f0d14d702fdb51c7c403976008
 ```
 
-**[VirusTotal · 0/68 detections · 2026-12-16](https://www.virustotal.com/gui/file/44af88ef26cd2be777f427833b9abeaf6f819176ef0c806259fbf1fc5659c64a)** · [v0.9.2 源码 / Source](https://github.com/yuriyuri-unoffical/RavenfieldMemory/tree/v0.9.2/src) · [SHA256SUMS.txt](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases/download/v0.9.2/SHA256SUMS.txt) · [Verify-v0.9.2.ps1](Verify-v0.9.2.ps1)
+[Verify-v0.9.3.ps1](Verify-v0.9.3.ps1)
 
 请将解压后 `RavenfieldMemory.dll` 的 SHA-256 与上方校验值对照。压缩包的校验值另列在 `SHA256SUMS.txt` 中。
 
@@ -18,7 +18,7 @@ Extract `RavenfieldMemory-plugin.zip` into a temporary folder. From that folder,
 (Get-FileHash -Algorithm SHA256 -LiteralPath '.\BepInEx\plugins\RavenfieldMemory\RavenfieldMemory.dll').Hash
 ```
 
-Compare the result with the DLL hash above. The ZIP files have separate entries in `SHA256SUMS.txt`. If the DLL hash differs, check the version and download source before installing. You can also use [Verify-v0.9.2.ps1](Verify-v0.9.2.ps1).
+Compare the result with the DLL hash above. The ZIP files have separate entries in `SHA256SUMS.txt`. If the DLL hash differs, check the version and download source before installing. You can also use [Verify-v0.9.3.ps1](Verify-v0.9.3.ps1).
 
 ## Rebuild from the source archive
 
@@ -26,7 +26,7 @@ Extract `RavenfieldMemory-source.zip` and open PowerShell in the extracted `Rave
 
 ```powershell
 .\Build.ps1 -Deterministic -Game '<your Ravenfield directory>'
-.\Verify-v0.9.2.ps1 -Dll '<extracted release DLL>' -RebuiltDll '.\build\deterministic\RavenfieldMemory.dll'
+.\Verify-v0.9.3.ps1 -Dll '<extracted release DLL>' -RebuiltDll '.\build\deterministic\RavenfieldMemory.dll'
 ```
 
 Omit `-RebuiltDll` for a release-only check. Both checks require an exact SHA-256 match without masking the timestamp, module ID or any other bytes. The script reads files as data and never loads the assemblies. The separate legacy compiler used by `Test.ps1` produces a different development DLL.
@@ -36,6 +36,7 @@ Omit `-RebuiltDll` for a release-only check. Both checks require an exact SHA-25
 - [Plugin](src/Plugin.cs) checks the platform and the game and loader versions. [StartupPolicy](src/StartupPolicy.cs) lists the two reviewed module IDs. The loader checks plugin IDs and assembly names for RavenM before installing two-stage loading. These change game behavior in memory, including [when mod bundles load](src/Catalog/Catalog.cs). Setting `ObserveOnly = true` and restarting skips patches while allowing diagnostics.
 - `AllowUnverifiedBuild` defaults to `false`. On an unknown MVID, explicit opt-in still requires the same platform, BepInEx major version and Unity 2020.3.49f1. Before trying two-stage loading, [CatalogContract](src/Catalog/CatalogContract.cs) reads the installed Assembly-CSharp.dll with BepInEx's Mono.Cecil and compares its module ID, selected loader signatures and direct field accesses. Runtime behavior, reflection and interactions with other plugins require in-game testing. Each unverified MVID gets a separate catalog.
 - [CatalogStore](src/Catalog/CatalogStore.cs) checks write access with a uniquely named temporary file removed on close, reads local mod files and creates, replaces or removes records under `BepInEx/RavenfieldMemory/Catalog/`. [CacheRoutes](src/CacheRoutes.cs) reads optional bundle copies from the configured cache and maintains verification records under `BepInEx/RavenfieldMemory/CacheIndex/`.
+- [VehicleThumbStore](src/Catalog/VehicleThumbStore.cs) reads and writes 256 × 256 PNG previews under the catalog’s `thumbs/v1/` directory.
 - [Admission](src/Queue/Admission.cs) uses local memory counters before dispatch. The [safe exit button](src/Queue/MemoryWarning.cs) calls `Application.Quit()`. Start the game again manually. Completed catalog records are already on disk.
 - BepInEx manages `BepInEx/config/org.ravenfield.memory.cfg` and normally logs to `BepInEx/LogOutput.log`. Local RAM logging defaults to on. Session CSV output under `BepInEx/RavenfieldMemory/` defaults to off.
 - [Icons.DisplayRequest](src/Icons/Icons.cs) optimizes eligible `file://` icon requests. The fallback passes the game's original input to `UnityWebRequestTexture.GetTexture(raw)`. The separate fixed-drive check applies to deferred loading.

@@ -7,7 +7,7 @@ New-Item -ItemType Directory -Force -Path $dest | Out-Null
 function Invoke-LocalCheck {
     param([string]$Suite,[string[]]$Sources,[string[]]$Options=@(),[string[]]$Parameters=@())
     $exe = Join-Path $dest ($Suite+'.exe')
-    & $csc /nologo /target:exe /platform:x64 /warnaserror+ /optimize+ "/out:$exe" @Options @Sources "src\StartupPolicy.cs" "tests\$Suite.cs"
+    & $csc /nologo /target:exe /platform:x64 /warnaserror+ /optimize+ /langversion:5 "/out:$exe" @Options @Sources "src\StartupPolicy.cs" "tests\$Suite.cs"
     if($LASTEXITCODE -ne 0){throw "$Suite compilation failed"}
     & $exe @Parameters
     if($LASTEXITCODE -ne 0){throw "$Suite failed"}
@@ -21,6 +21,9 @@ try{
     Invoke-LocalCheck StartupChecks @()
     Invoke-LocalCheck MemoryPauseChecks @('src\Queue\LoadPressure.cs')
     Invoke-LocalCheck CatalogLoadingChecks @('src\Catalog\CatalogLoading.cs')
+    Invoke-LocalCheck VehicleThumbStoreChecks @('src\Catalog\VehicleThumbStore.cs') @('/reference:System.Drawing.dll')
+    Invoke-LocalCheck VehiclePreviewRuntimeChecks @('src\Catalog\VehiclePreview.cs','src\Catalog\VehicleThumbStore.cs',
+        'src\Catalog\CatalogPreview.cs','src\Queue\LoadPressure.cs','src\ILMatch.cs') @('/reference:System.Drawing.dll')
     Invoke-LocalCheck UpdateRetryChecks @('src\UpdateRetry.cs')
     Invoke-LocalCheck ShaderReuseRuntimeChecks @('src\ContentDigest.cs','src\ShaderReuse.cs')
     Invoke-LocalCheck ShaderReuseChecks @('src\ContentDigest.cs','src\ShaderReuse.cs') @('/define:SHADER_REUSE_CHECKS')
@@ -55,6 +58,7 @@ try{
         Invoke-LocalCheck CatalogILChecks @() $options @($core,$managed)
         Invoke-LocalCheck SkinPreviewChecks @('src\ILMatch.cs','src\Catalog\SkinPreview.cs') $options @($core,$managed)
         Invoke-LocalCheck PickerReloadChecks @('src\Catalog\PickerReload.cs') $options @($core,$managed)
+        Invoke-LocalCheck VehiclePreviewChecks @() $options @($core,$managed)
         Invoke-LocalCheck PathBuffersChecks @('src\Retention\PathBuffers.cs') $options @($core,$managed)
         Invoke-LocalCheck PathPoolsChecks @('src\Retention\PathPools.cs') $options @($core,$managed)
         Invoke-LocalCheck EventRootsChecks @('src\Retention\EventRoots.cs') $options @($core,$managed)

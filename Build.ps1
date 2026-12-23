@@ -17,7 +17,7 @@ foreach ($lib in 'Assembly-CSharp','AstarPathfindingProject','UnityEngine','Unit
     'UnityEngine.PhysicsModule','UnityEngine.ParticleSystemModule','UnityEngine.IMGUIModule','UnityEngine.ImageConversionModule','UnityEngine.JSONSerializeModule','com.rlabrecque.steamworks.net') {
     $refs += "$managed\$lib.dll"
 }
-$flags = @('/nologo','/warnaserror+','/optimize+','/target:library','/codepage:65001')
+$flags = @('/nologo','/warnaserror+','/optimize+','/target:library','/codepage:65001','/langversion:5')
 $dest = Join-Path $PSScriptRoot 'build'
 $sources = @(Get-ChildItem -LiteralPath "$PSScriptRoot\src" -File -Recurse -Filter '*.cs' | Sort-Object FullName | ForEach-Object FullName)
 $compilerFiles = @($compiler)
@@ -33,7 +33,7 @@ if ($Deterministic) {
     $roslyn = Split-Path -Path $compiler -Parent
     $compilerFiles = @($compiler, "$roslyn\Microsoft.CodeAnalysis.dll", "$roslyn\Microsoft.CodeAnalysis.CSharp.dll")
     $refs += @("$managed\mscorlib.dll","$managed\System.dll","$managed\System.Core.dll")
-    $flags += @('/noconfig','/nostdlib+','/deterministic+','/debug-','/langversion:5')
+    $flags += @('/noconfig','/nostdlib+','/deterministic+','/debug-')
     $dest = Join-Path $dest 'deterministic'
     # Relative paths and ordinal ordering keep checkout paths and locale out of the build.
     $sources = [string[]]@($sources | ForEach-Object { $_.Substring($PSScriptRoot.Length + 1) })

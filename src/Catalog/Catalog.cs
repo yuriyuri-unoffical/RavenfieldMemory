@@ -31,7 +31,8 @@ namespace RavenfieldMemory
         static int harvested, hot, failed, loaded, conflicts;
         internal static bool Indexing { get; private set; }
 
-        internal static void Install(Plugin owner, ManualLogSource logger, ReleasePolicy policy, bool meshes)
+        internal static void Install(Plugin owner, ManualLogSource logger, ReleasePolicy policy, bool meshes,
+            int reserve, int warning, int free)
         {
             host = owner;
             log = logger;
@@ -42,10 +43,12 @@ namespace RavenfieldMemory
             {
                 CatalogAccess.Install(harmony);
                 CatalogRecord.Install(harmony);
+                CatalogPreview.SetPressure(reserve, warning, free);
                 if (StartupPolicy.VerifiedBuild(typeof(ModManager).Module.ModuleVersionId))
                 {
                     SkinPreview.Install(harmony);
                     PickerReload.Install(harmony);
+                    VehiclePreview.Install(harmony, logger);
                 }
                 harmony.Patch(AccessTools.Method(typeof(ModManager), "GetTextAssetBundleId"),
                     prefix: new HarmonyMethod(typeof(Catalog), "ScriptBundle"));
@@ -105,13 +108,15 @@ namespace RavenfieldMemory
                 // copy now, preserving the distinct ModInformation and entry objects.
                 var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 bool patched;
-                if (UnityFsSize.Measure(file, names, out patched) == 0 || patched || names.Count == 0)
+                long decoded = UnityFsSize.Measure(file, names, out patched);
+                if (decoded == 0 || patched || names.Count == 0)
                     return false;
                 if (reservedNames.Overlaps(names)) { ++conflicts; return false; }
                 record = CatalogStore.Read(key, mod);
                 var info = ModContentInformation.ContentAssetBundleOfMod(file.FullName, mod);
                 info.contentObject = record.Root;
-                registering = new Package { Record = record, Info = info, Path = file.FullName, Mod = mod, Key = key, Size = file.Length };
+                registering = new Package { Record = record, Info = info, Path = file.FullName, Mod = mod,
+                    Key = key, Size = file.Length, DecodedSize = decoded };
                 // Preserve the game's completion notification and accounting. Only
                 // the inner prefab registration is replaced for a verified hit.
                 ModManager.OnWorkerContentObjectReady(info);
@@ -198,6 +203,25 @@ namespace RavenfieldMemory
             return slot == null ? null : slot.Owner.Record.VehiclePrefabNames[slot.Index];
         }
 
+        internal static bool TryVehicleIdentity(VehicleInfo vehicle, out string key, out int uniqueId)
+        {
+            var slot = Find(vehicle);
+            key = slot == null ? null : slot.Owner.Key;
+            uniqueId = slot == null ? -1 : slot.Owner.Record.VehicleUniqueIds[slot.Index];
+            return slot != null;
+        }
+
+        internal static Texture2D VehicleThumbnail(VehicleInfo vehicle)
+        {
+            var slot = Find(vehicle);
+            return slot == null ? null : slot.Owner.Record.Vehicles[slot.Index].texture;
+        }
+
+        internal static void PreviewTick()
+        {
+            if (VehiclePreview.Active) VehiclePreview.Tick();
+        }
+
         internal static bool TryAssignTags(Entry e)
         {
             Slot slot;
@@ -249,6 +273,7 @@ namespace RavenfieldMemory
         static void Clear()
         {
             CancelLoad();
+            VehiclePreview.Clear();
             Indexing = false;
             keepUntil = 0;
             deferred.Clear();
@@ -274,6 +299,7 @@ namespace RavenfieldMemory
         internal static void Remove()
         {
             CancelLoad();
+            VehiclePreview.Shutdown();
             Indexing = false;
             deferred.Clear();
             CacheRoutes.SkipPrefetch = null;
@@ -292,28 +318,6 @@ namespace RavenfieldMemory
             internal bool Resident { get { return bundle; } }
             AssetBundle bundle;
             bool busy, invalid;
-
-            internal bool Hydrate()
-            {
-                if (bundle) return true;
-                if (invalid || busy) return false;
-                busy = true;
-                AssetBundle opened = null;
-                try
-                {
-                    if (CatalogStore.Key(new FileInfo(Path)) != Key) throw new IOException("RFC changed during session");
-                    opened = CacheRoutes.OpenContent(Path);
-                    if (!opened) throw new IOException("Cannot open RFC");
-                    Finish(opened, opened.LoadAsset<GameObject>(opened.GetAllAssetNames()[0]));
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    Fail(opened, ex);
-                    return false;
-                }
-                finally { busy = false; }
-            }
 
             void Finish(AssetBundle opened, GameObject root)
             {

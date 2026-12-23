@@ -68,18 +68,26 @@ namespace RavenfieldMemory
             watcher.row = item;
             watcher.entry = item.CastedEntry;
             watcher.render = native;
-            return item.StartCoroutine(watcher.Run());
+            VehiclePreview.ReserveSkin(item, native);
+            try { return item.StartCoroutine(watcher.Run()); }
+            catch { VehiclePreview.ReleaseSkin(native); throw; }
         }
 
         IEnumerator Run()
         {
-            while (render != null && render.MoveNext()) yield return render.Current;
+            var native = render;
+            try
+            {
+                while (render != null && render.MoveNext()) yield return render.Current;
+            }
+            finally { VehiclePreview.ReleaseSkin(native); }
             render = null;
             Destroy(this);
         }
 
         void OnDisable()
         {
+            VehiclePreview.ReleaseSkin(render);
             if (render == null || suspended || !row || row.hasLoadedImageAndData ||
                 !ReferenceEquals(row.entryData, entry)) return;
 

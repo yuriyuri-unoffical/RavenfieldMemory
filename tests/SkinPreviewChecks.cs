@@ -68,3 +68,13 @@ static class SkinPreviewChecks
         Console.WriteLine("PASS skin preview native yield order, exact launch, shifted and invalid call sites");
     }
 }
+
+namespace RavenfieldMemory
+{
+    // This suite verifies the native launch IL without running a Unity camera.
+    static class VehiclePreview
+    {
+        internal static void ReserveSkin(SkinEntryObject row, IEnumerator iterator) { }
+        internal static void ReleaseSkin(IEnumerator iterator) { }
+    }
+}

@@ -30,12 +30,35 @@ namespace UnityEngine
     enum ThreadPriority { Normal, High }
     static class Application { internal static ThreadPriority backgroundLoadingPriority; }
     static class QualitySettings { internal static int asyncUploadTimeSlice = 2, asyncUploadBufferSize = 8; }
-    class AssetBundleCreateRequest { internal bool isDone = true; }
+    class AssetBundleCreateRequest
+    {
+        internal bool isDone = true, cached, missing;
+        Action handler;
+        internal event Action completed
+        {
+            add { if (isDone) value(); else handler += value; }
+            remove { handler -= value; }
+        }
+        internal void Complete()
+        {
+            isDone = true;
+            var done = handler;
+            handler = null;
+            if (done != null) done();
+        }
+    }
     class AssetBundleRequest
     {
         internal bool isDone;
         internal Action completed;
         internal GameObject asset = new GameObject();
+        internal void Complete()
+        {
+            isDone = true;
+            var done = completed;
+            completed = null;
+            if (done != null) done();
+        }
     }
     class AssetBundle : Object
     {
@@ -44,6 +67,7 @@ namespace UnityEngine
         internal static AssetBundleRequest next;
         internal string[] GetAllAssetNames() { return new[] { "root" }; }
         internal AssetBundleRequest LoadAssetAsync<T>(string name) { return next; }
+        internal T LoadAsset<T>(string name) where T : class { return new GameObject() as T; }
         internal void Unload(bool all) { ++unloads; }
     }
     class Rect { internal Rect(float x, float y, float w, float h) { } }
@@ -109,8 +133,9 @@ namespace RavenfieldMemory
     }
     static class CacheRoutes
     {
-        internal static int ahead, discarded;
-        internal static bool throwPrepare;
+        internal static int ahead, discarded, opens, retries, sync;
+        internal static bool throwPrepare, defer, cacheFails, originalFails;
+        internal static AssetBundleCreateRequest last;
         internal static void PrepareContent(string path)
         {
             ++ahead;
@@ -118,10 +143,37 @@ namespace RavenfieldMemory
         }
         internal static void ClearAhead(bool force) { if (force) ahead = 0; }
         internal static bool ContentReady(string path) { ++ahead; return true; }
-        internal static AssetBundleCreateRequest OpenContentAsync(string path) { return new AssetBundleCreateRequest(); }
-        internal static AssetBundle ReadResult(AssetBundleCreateRequest request) { return new AssetBundle(); }
-        internal static void DiscardContent(AssetBundleCreateRequest request) { ++discarded; }
+        internal static AssetBundle OpenContent(string path) { ++sync; return new AssetBundle(); }
+        internal static AssetBundleCreateRequest OpenContentAsync(string path)
+        {
+            ++opens;
+            return last = new AssetBundleCreateRequest { isDone = !defer, cached = cacheFails };
+        }
+        internal static bool TryReadResultAsync(AssetBundleCreateRequest request, out AssetBundle bundle,
+            out AssetBundleCreateRequest retry)
+        {
+            bundle = request.cached || request.missing ? null : new AssetBundle();
+            retry = null;
+            if (!request.cached) return true;
+            ++retries;
+            retry = last = new AssetBundleCreateRequest { isDone = !defer, missing = originalFails };
+            return false;
+        }
+        internal static void DiscardContent(AssetBundleCreateRequest request, Action done)
+        {
+            ++discarded;
+            request.completed += delegate { if (!request.missing && !request.cached) new AssetBundle().Unload(true); done(); };
+        }
         internal static string Summary() { return ""; }
+    }
+    static class VehiclePreview
+    {
+        internal static void AdoptForLoad(HashSet<Catalog.Package> selected)
+        {
+            foreach (var package in selected) package.AdoptForLoad();
+        }
+        internal static void Opened(Catalog.Package package, bool sync, bool retry) { }
+        internal static void Phase(Catalog.Package p, string phase, long started) { }
     }
     static class CatalogStore
     {
@@ -167,6 +219,7 @@ namespace RavenfieldMemory
             internal Package(string name)
             {
                 Size = 1;
+                DecodedSize = 4;
                 Key = name;
                 Path = System.IO.Path.Combine("workshop", name);
                 packages.Add(this);
@@ -226,6 +279,7 @@ namespace RavenfieldMemory
             catch (OperationCanceledException) { }
             Restored(input);
             Check(CacheRoutes.discarded == 4, "unconsumed create requests");
+            AssetBundle.unloads = 1;
             CacheRoutes.throwPrepare = false;
 
             packages.Clear();
@@ -244,7 +298,105 @@ namespace RavenfieldMemory
             Check(activeLoad.MoveNext() && !activeLoad.MoveNext(), "retry failed");
             Restored(input);
             Check(GameManager.starts == 1 && !resuming && loadFailure == null, "native start or error lifetime");
-            Console.WriteLine("PASS catalog hydration failure, fallback, close, input/handle cleanup, cancellation and retry");
+            PreviewRequests();
+            Console.WriteLine("PASS catalog hydration, async cache fallback, preview handoff, cancellation and retirement");
+        }
+
+        static void PreviewRequests()
+        {
+            CatalogStore.denied = false;
+            CatalogStore.marked = null;
+            packages.Clear();
+            var retry = new Package("cached.rfc");
+            CacheRoutes.cacheFails = CacheRoutes.defer = true;
+            Check(retry.Request(), "cached open not submitted");
+            CacheRoutes.last.Complete();
+            Check(retry.Request() && !retry.Poll() && CacheRoutes.retries == 1, "missing async fallback");
+            CacheRoutes.last.Complete();
+            AssetBundle.next = new AssetBundleRequest { isDone = true };
+            Check(!retry.Request() && retry.Poll() && retry.Resident && CacheRoutes.sync == 0, "fallback did not hydrate");
+
+            var broken = new Package("broken-cache.rfc");
+            CacheRoutes.originalFails = true;
+            broken.Request();
+            CacheRoutes.last.Complete();
+            broken.Request();
+            CacheRoutes.last.Complete();
+            Check(!broken.Request() && broken.Poll() && broken.Unavailable && CacheRoutes.retries == 2 &&
+                CacheRoutes.sync == 0 && CatalogStore.marked == broken.Key, "fallback repeated or went synchronous");
+            CacheRoutes.cacheFails = CacheRoutes.originalFails = false;
+            CatalogStore.marked = null;
+
+            packages.Clear();
+            var selected = new Package("selected.rfc");
+            int opened = CacheRoutes.opens;
+            selected.Request();
+            selected.AbandonPreview();
+            Play();
+            Check(!selected.Abandoned && CacheRoutes.opens == opened + 1, "selected preview was reopened");
+            CacheRoutes.last.Complete();
+            Check(activeLoad.MoveNext() && !activeLoad.MoveNext() && selected.Resident &&
+                CacheRoutes.opens == opened + 1, "level did not adopt the existing Unity request");
+
+            var team = new Package("team-preview.rfc");
+            team.Request();
+            team.AbandonPreview();
+            Check(team.Hydrate() && CacheRoutes.sync == 0 && team.Resident && !team.Abandoned,
+                "returning to TeamConfig did not reuse the existing open");
+            CacheRoutes.last.Complete();
+            var root = new Package("team-root.rfc");
+            root.Request();
+            CacheRoutes.last.Complete();
+            AssetBundle.next = new AssetBundleRequest();
+            root.Request();
+            root.AbandonPreview();
+            Check(root.Hydrate() && CacheRoutes.sync == 0 && root.Resident, "TeamConfig did not reuse the in-flight root");
+            AssetBundle.next.completed();
+            AssetBundle.next = new AssetBundleRequest { isDone = true };
+
+            var cancelled = new Package("retiring.rfc");
+            cancelled.Request();
+            var retiring = CacheRoutes.last;
+            cancelled.CancelRequest();
+            var replacement = new Package("retiring.rfc");
+            Check(!cancelled.busy && cancelled.InFlight && !cancelled.Request() && !cancelled.Hydrate() &&
+                !replacement.Request() && CatalogStore.marked == null, "cancelled request opened during retirement");
+            retiring.Complete();
+            Check(!cancelled.InFlight && replacement.Request(), "retired RFC not available");
+            replacement.AbandonPreview();
+            Check(replacement.InFlight && !replacement.Request(), "abandoned open did not keep its reservation");
+            CacheRoutes.last.Complete();
+            Check(!replacement.InFlight && !replacement.Resident && CatalogStore.marked == null,
+                "abandoned open bound its root or marked a package hot");
+
+            Reabandon(false);
+            Reabandon(true);
+        }
+
+        static void Reabandon(bool stageRoot)
+        {
+            var package = new Package(stageRoot ? "adopt-root-again.rfc" : "adopt-open-again.rfc");
+            Check(package.Request(), "preview open not submitted");
+            var open = CacheRoutes.last;
+            Action complete = open.Complete;
+            if (stageRoot)
+            {
+                open.Complete();
+                AssetBundle.next = new AssetBundleRequest();
+                package.Request();
+                complete = AssetBundle.next.Complete;
+            }
+            int before = AssetBundle.unloads;
+            package.AbandonPreview();
+            package.AdoptForLoad();
+            complete();
+            Check(package.InFlight && !package.Abandoned && AssetBundle.unloads == before, "adoption prematurely unloaded package");
+            package.AbandonPreview();
+            Check(!package.InFlight && !package.Resident && AssetBundle.unloads == before + 1 &&
+                CatalogStore.marked == null, "completed request leaked when abandoned after adoption");
+            Check(package.Request(), "second abandon did not release the opening reservation");
+            package.CancelRequest();
+            CacheRoutes.last.Complete();
         }
     }
 }

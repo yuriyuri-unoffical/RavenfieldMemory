@@ -284,6 +284,23 @@ static class CacheRoutesChecks
             r => r != null, retry); }
         catch (IOException) { originalFailed=true; }
         Check(mapFailed && originalFailed, "Map or untouched request error was hidden");
+        var cachedRequest = CacheRoutes.Open<object>(dir, source, false, true, p => new object(), r => r != null);
+        object originalRequest;
+        string payload;
+        int asyncRetries = 0;
+        Func<string, object> asyncOpen = p => { Check(p == source, "Async retry must open the original"); ++asyncRetries; return new object(); };
+        Check(!CacheRoutes.CompleteAsync(cachedRequest, () => (string)null, r => r != null, asyncOpen,
+            out payload, out originalRequest) && payload == null && originalRequest != null && asyncRetries == 1,
+            "The failed cached RFC did not return an asynchronous request");
+        object nestedRetry;
+        Check(CacheRoutes.CompleteAsync(originalRequest, () => (string)null, r => r != null, asyncOpen,
+            out payload, out nestedRetry) && payload == null && nestedRetry == null && asyncRetries == 1,
+            "The failed original request must not retry recursively");
+        var asyncRead = typeof(CacheRoutes).GetMethod("TryReadResultAsync", BindingFlags.Static | BindingFlags.NonPublic);
+        var asyncBody = PatchProcessor.GetOriginalInstructions(asyncRead);
+        Check(asyncBody.Any(op => Equals(op.operand, typeof(AssetBundle).GetMethod("LoadFromFileAsync", new[] { typeof(string) }))) &&
+            !asyncBody.Any(op => Equals(op.operand, typeof(AssetBundle).GetMethod("LoadFromFile", new[] { typeof(string) }))),
+            "Async RFC fallback must pass the asynchronous Unity opener");
         int calls = 0;
         Check(CacheRoutes.Open<string>(dir,source,false,false,p => {
             calls++; if (p == bundle) throw new IOException(); return p;

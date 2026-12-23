@@ -72,6 +72,7 @@ namespace RavenfieldMemory
             }
             foreach (var entry in game.activeMutators) selected.Add(OwnerOf(entry));
             selected.Remove(null);
+            VehiclePreview.AdoptForLoad(selected);
             SelectPackages(selected);
             foreach (var entry in game.activeMutators)
             {
@@ -193,12 +194,22 @@ namespace RavenfieldMemory
 
         internal sealed partial class Package
         {
-            internal long Size;
+            static readonly Dictionary<string, Package> opening =
+                new Dictionary<string, Package>(StringComparer.OrdinalIgnoreCase);
+            internal long Size, DecodedSize;
             readonly HashSet<TextAsset> sources = new HashSet<TextAsset>();
             AssetBundleCreateRequest open;
             AssetBundleRequest root;
+            AssetBundleCreateRequest watchedOpen;
+            AssetBundleRequest watchedRoot;
             AssetBundle pending;
+            bool finishing, abandoned;
+            int retiring;
+            long openAt, assetAt;
             internal string Failure { get; private set; }
+            internal bool InFlight { get { return busy || retiring != 0; } }
+            internal bool Abandoned { get { return abandoned; } }
+            internal bool Unavailable { get { return invalid; } }
 
             static string Reason(Exception ex)
             {
@@ -238,57 +249,185 @@ namespace RavenfieldMemory
                 var read = open;
                 var asset = root;
                 var staged = pending;
+                if (read != null || asset != null) ++retiring;
                 ResetRequest();
-                if (asset != null) asset.completed += delegate { if (staged) staged.Unload(true); };
+                if (asset != null)
+                {
+                    Action dispose = delegate {
+                        try { if (staged) staged.Unload(true); }
+                        finally { Retired(); }
+                    };
+                    if (asset.isDone) dispose();
+                    else asset.completed += delegate { dispose(); };
+                }
+                else if (read != null) CacheRoutes.DiscardContent(read, Retired);
                 else if (staged) staged.Unload(true);
-                else if (read != null) CacheRoutes.DiscardContent(read);
             }
+
+            void Retired()
+            {
+                --retiring;
+                DropOpening();
+            }
+
+            void DropOpening()
+            {
+                Package owner;
+                if (retiring == 0 && opening.TryGetValue(Path, out owner) && ReferenceEquals(owner, this))
+                    opening.Remove(Path);
+            }
+
+            bool MayOpen()
+            {
+                Package owner;
+                return retiring == 0 && (!opening.TryGetValue(Path, out owner) || ReferenceEquals(owner, this));
+            }
+
+            internal void AbandonPreview()
+            {
+                if (abandoned || !busy) return;
+                abandoned = true;
+                if (open != null)
+                {
+                    var request = open;
+                    if (request.isDone) { CancelRequest(); return; }
+                    if (watchedOpen == request) return;
+                    watchedOpen = request;
+                    request.completed += delegate { if (abandoned && open == request) CancelRequest(); };
+                }
+                else if (root != null)
+                {
+                    var request = root;
+                    if (request.isDone) { CancelRequest(); return; }
+                    if (watchedRoot == request) return;
+                    watchedRoot = request;
+                    request.completed += delegate { if (abandoned && root == request) CancelRequest(); };
+                }
+                else ResetRequest();
+            }
+
+            internal void AdoptForLoad() { abandoned = false; }
 
             void ResetRequest()
             {
-                busy = false;
+                busy = abandoned = false;
                 pending = null;
                 open = null;
                 root = null;
+                watchedOpen = null;
+                watchedRoot = null;
+                DropOpening();
+            }
+
+            void CheckSource()
+            {
+                if (CatalogStore.Key(new FileInfo(Path)) != Key) throw new IOException("RFC changed during session");
+            }
+
+            // Intentional synchronous consumers (e.g. TeamConfigPanel) can take
+            // over a request on the same RFC. The picker never calls this method.
+            internal bool Hydrate()
+            {
+                if (bundle) return true;
+                if (invalid || finishing || !MayOpen()) return false;
+                AdoptForLoad();
+                finishing = true;
+                AssetBundle opened = pending;
+                try
+                {
+                    opening[Path] = this;
+                    if (open != null)
+                    {
+                        AssetBundleCreateRequest retry;
+                        if (!CacheRoutes.TryReadResultAsync(open, out opened, out retry))
+                        {
+                            if (retry == null) throw new IOException("Cannot retry RFC request");
+                            VehiclePreview.Opened(this, false, true);
+                            CacheRoutes.TryReadResultAsync(retry, out opened, out retry);
+                        }
+                    }
+                    else if (!opened)
+                    {
+                        CheckSource();
+                        VehiclePreview.Opened(this, true, false);
+                        opened = CacheRoutes.OpenContent(Path);
+                    }
+                    if (!opened) throw new IOException("Cannot open RFC");
+                    var asset = root != null ? (GameObject)root.asset : opened.LoadAsset<GameObject>(opened.GetAllAssetNames()[0]);
+                    Finish(opened, asset);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    Fail(opened, ex);
+                    return false;
+                }
+                finally
+                {
+                    finishing = false;
+                    ResetRequest();
+                }
             }
 
             // Poll Unity only on its main thread. Never access .assetBundle or
             // .asset before completion, as both getters can block the frame.
             internal bool Request()
             {
-                if (invalid || bundle || root != null) return false;
+                if (invalid || bundle || root != null || finishing || abandoned || !MayOpen()) return false;
                 try
                 {
                     busy = true;
                     if (open == null)
                     {
                         if (!CacheRoutes.ContentReady(Path)) return false;
-                        if (CatalogStore.Key(new FileInfo(Path)) != Key) throw new IOException("RFC changed during session");
+                        CheckSource();
+                        openAt = Stopwatch.GetTimestamp();
                         open = CacheRoutes.OpenContentAsync(Path);
                         if (open == null) throw new IOException("Cannot start RFC request");
+                        opening[Path] = this;
+                        VehiclePreview.Opened(this, false, false);
                         return true;
                     }
                     if (!open.isDone) return false;
-                    pending = CacheRoutes.ReadResult(open);
-                    open = null;
+                    VehiclePreview.Phase(this, "open", openAt);
+                    AssetBundleCreateRequest retry;
+                    bool read = CacheRoutes.TryReadResultAsync(open, out pending, out retry);
+                    open = retry;
+                    if (!read)
+                    {
+                        if (retry == null) throw new IOException("Cannot retry RFC request");
+                        openAt = Stopwatch.GetTimestamp();
+                        VehiclePreview.Opened(this, false, true);
+                        return true;
+                    }
                     if (!pending) throw new IOException("Cannot open RFC");
+                    assetAt = Stopwatch.GetTimestamp();
                     root = pending.LoadAssetAsync<GameObject>(pending.GetAllAssetNames()[0]);
                     if (root == null) throw new IOException("Cannot start prefab request");
                 }
-                catch (Exception ex) { Fail(pending, ex); }
+                catch (Exception ex) { Fail(pending, ex); ResetRequest(); }
                 return false;
             }
 
             internal bool Poll()
             {
+                if (abandoned || retiring != 0 || finishing) return false;
                 if (!invalid && !bundle)
                 {
+                    if (root == null || !root.isDone) return false;
+                    VehiclePreview.Phase(this, "asset", assetAt);
+                    long start = Stopwatch.GetTimestamp();
                     try
                     {
-                        if (root == null || !root.isDone) return false;
+                        finishing = true;
                         Finish(pending, (GameObject)root.asset);
                     }
                     catch (Exception ex) { Fail(pending, ex); }
+                    finally
+                    {
+                        finishing = false;
+                        VehiclePreview.Phase(this, "finish", start);
+                    }
                 }
                 ResetRequest();
                 return true;
