@@ -17,7 +17,7 @@ $gameAssembly = Join-Path $Game 'ravenfield_Data\Managed\Assembly-CSharp.dll'
 foreach ($file in $cecil,$gameAssembly) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing local dependency $([IO.Path]::GetFileName($file))" }
 }
-$supported = @([guid]'01e42e23-7b0e-4530-876b-1f40739138ce', [guid]'49372f45-3773-4e55-a091-fa5215583be0')
+$supported = @([guid]'01e42e23-7b0e-4530-876b-1f40739138ce', [guid]'49372f45-3773-4e55-a091-fa5215583be0', [guid]'e9c0a21d-9f40-4f07-af1b-577b1501dd83')
 $fields = @{
     'WeaponManager/WeaponEntry::prefab' = 'prefab'
     'WeaponManager/WeaponEntry::uiSprite' = 'uiSprite'

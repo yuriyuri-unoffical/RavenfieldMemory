@@ -12,8 +12,6 @@ namespace RavenfieldMemory
     // per slot, without allocating a set of nodes or retaining the snapshot.
     internal static class PathPools
     {
-        static readonly Guid Audited = new Guid("8934ab06-3b88-465a-bfca-7e5c18b703f9");
-
         struct Counts
         {
             public long arrays, slots, nodes, dead, cleared;
@@ -35,7 +33,7 @@ namespace RavenfieldMemory
         static int Inspect(bool trim, ref Counts counts)
         {
             Type type = typeof(Pathfinding.Util.ArrayPool<Connection>);
-            if (type.Module.ModuleVersionId != Audited) return 0;
+            if (!StartupPolicy.VerifiedNavigation(type.Module.ModuleVersionId)) return 0;
             var pool = Buckets(type, "pool");
             var exact = Buckets(type, "exactPool");
             if (pool == null || pool.Length != 31 || exact == null || exact.Length != 257) return 0;

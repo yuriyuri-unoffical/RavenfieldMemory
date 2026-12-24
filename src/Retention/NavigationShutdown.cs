@@ -19,7 +19,7 @@ namespace RavenfieldMemory
         {
             var destroy = AccessTools.DeclaredMethod(typeof(AstarPath), "OnDestroy", Type.EmptyTypes);
             if (destroy == null || destroy.IsStatic || destroy.ReturnType != typeof(void) ||
-                destroy.Module.ModuleVersionId != PathBuffers.Audited) throw new NotSupportedException();
+                !StartupPolicy.VerifiedNavigation(destroy.Module.ModuleVersionId)) throw new NotSupportedException();
             var others = Harmony.GetPatchInfo(destroy);
             if (others != null && others.Owners.Count > 0) throw new InvalidOperationException();
             try

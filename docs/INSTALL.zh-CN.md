@@ -1,4 +1,4 @@
-# Ravenfield Memory 0.9.3 安装与回退
+# Ravenfield Memory 0.9.4 安装与回退
 
 ## 安装前必读 / Before you install
 
@@ -29,9 +29,11 @@
 
 ## 后续游戏热修
 
-0.9.3 默认支持旧版 `01e42e23` 和 Steam 正式版 27380233 的 `49372f45`，这里显示的是游戏程序集 MVID 的前八位。两版都不用开实验开关。
+0.9.4 默认支持旧版 `01e42e23`、Steam 正式版 27380233 的 `49372f45` 以及 Steam 正式版 27595107 的 `e9c0a21d`（均为程序集 MVID 前八位），无需开实验开关。
 
-以后若更新导致日志显示未知 MVID，建议优先使用对应的已核验插件版本。想提前试用时，关游戏，在 `BepInEx/config/org.ravenfield.memory.cfg` 的 `[General]` 下将 `AllowUnverifiedBuild = false` 改为 `true` 并重启。仍需 Windows x64、BepInEx 5 和 Unity 2020.3.49f1。此选项不会绕过 RavenM 冲突检查。
+后续若游戏推送同一 Unity 版本（`2020.3.49f1`）的小型热修并生成新的 MVID，插件会在启动时自动用 `Mono.Cecil` 核验所有冷字段读写点、关键方法签名与 A* 导航结构；若结构完全一致，会**自动以已核验状态完整启用**并继续复用已有目录与缩略图缓存。
+
+只有当游戏大改了插件依赖的内部结构导致自动契约检查未通过时，插件才会安全停用并提示“游戏更新修改了内部结构”。此时建议等待对应插件更新；如需提前试用有限兼容模式，可关游戏后在 `BepInEx/config/org.ravenfield.memory.cfg` 的 `[General]` 下将 `AllowUnverifiedBuild = false` 改为 `true` 并重启（仍需 Windows x64、BepInEx 5 和 Unity 2020.3.49f1，不绕过 RavenM 冲突检查）。
 
 兼容模式会跳过检查失败的模块，暂不执行连局引用清理、着色器复用、重载实验及静态网格释放等操作。两阶段加载还会核对游戏方法签名和资源字段的访问位置。未知版本按完整 MVID 单独建目录，首次采集时内存可能升高。通过这些检查仍可能遇到兼容问题。异常时改回 `false` 并重启，查看 `BepInEx/LogOutput.log`。
 
@@ -46,7 +48,7 @@
 
 ## 配置与已知限制
 
-修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.3 **新配置**的默认值。
+修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.4 **新配置**的默认值。
 
 | 分组 | 默认设置 | 说明 |
 |---|---|---|

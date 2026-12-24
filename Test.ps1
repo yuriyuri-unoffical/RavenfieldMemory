@@ -54,7 +54,7 @@ try{
         $bindings = & "$PSScriptRoot\tools\catalog\InspectBindings.ps1" -Game $Game | ConvertFrom-Json
         if ($bindings.changed -or $bindings.sites.Count -ne 64) { throw 'Catalog binding audit changed' }
         Write-Output "PASS catalog access audit ($($bindings.sites.Count) sites)"
-        Invoke-LocalCheck CatalogContractChecks @('src\Catalog\CatalogContract.cs') @("/reference:$core\Mono.Cecil.dll") @($core,$managed)
+        Invoke-LocalCheck CatalogContractChecks @('src\Catalog\CatalogContract.cs','src\Retention\NavigationContract.cs') @("/reference:$core\Mono.Cecil.dll") @($core,$managed)
         Invoke-LocalCheck CatalogILChecks @() $options @($core,$managed)
         Invoke-LocalCheck SkinPreviewChecks @('src\ILMatch.cs','src\Catalog\SkinPreview.cs') $options @($core,$managed)
         Invoke-LocalCheck PickerReloadChecks @('src\Catalog\PickerReload.cs') $options @($core,$managed)

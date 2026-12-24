@@ -22,7 +22,7 @@ namespace RavenfieldMemory
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Id = "org.ravenfield.memory";
-        public const string Version = "0.9.3";
+        public const string Version = "0.9.4";
         bool supported, verified, monitor, icons, reload, queue, disabled, catalog;
         bool tracker, rotation, retry, objectCache, scenes, snapshot, animation, census, played, previews, shaders, events, routes;
         ReloadMaintenance maintenance;
@@ -65,7 +65,7 @@ namespace RavenfieldMemory
             bool save = Config.Bind("Diagnostics", "WriteCsv", false, "Write a new local CSV per session. Requires Monitor.").Value;
             bool observe = Config.Bind("General", "ObserveOnly", false, "Install no patches. Still allow local memory diagnostics. Restart after changing settings.").Value;
             bool optIn = Config.Bind("General", "AllowUnverifiedBuild", StartupPolicy.AllowUnverifiedDefault,
-                "Experimental. Try compatible modules on an unknown Windows x64 game update with Unity 2020.3.49f1. Restart after changing.").Value;
+                "Experimental. Try compatible modules if a Unity 2020.3.49f1 game update fails automatic contract verification. Restart after changing.").Value;
             bool release = Config.Bind("Icons", "ReleaseCpuCopy", true, "Discard CPU-readable copies of mod icons. Turn off for mods reading pixel data.").Value;
             bool defer = Config.Bind("Icons", "OnDemand", true, "Load eligible icons only when needed.").Value;
             census = Config.Bind("Diagnostics", "AssetCensus", false, "Per-class runtime estimates at stable menu and match boundaries. Requires Monitor. Expensive, for measurement only.").Value;
@@ -111,15 +111,27 @@ namespace RavenfieldMemory
             if (monitor && save) OpenCsv();
             gameAssembly = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
             Guid build = gameAssembly == null ? Guid.Empty : gameAssembly.ManifestModule.ModuleVersionId;
+            string unity = Application.unityVersion;
             bool platform = typeof(BaseUnityPlugin).Assembly.GetName().Version.Major == 5 &&
                 IntPtr.Size == 8 && Application.platform == RuntimePlatform.WindowsPlayer &&
                 string.IsNullOrEmpty(Environment.GetEnvironmentVariable("STEAM_COMPAT_DATA_PATH")) &&
                 Environment.GetEnvironmentVariable("SteamDeck") != "1";
             bool conflict = Chainloader.PluginInfos.ContainsKey("local.ravenfield.loadguard") ||
                             Chainloader.PluginInfos.ContainsKey("local.ravenfield.rfpooled");
-            supported = StartupPolicy.ConfigureBuild(build, Application.unityVersion, platform, optIn && !observe && !conflict);
+            bool contractVerified = false;
+            if (platform && unity == StartupPolicy.ExpectedUnity && build != Guid.Empty &&
+                !StartupPolicy.KnownBuild(build) && !conflict)
+            {
+                try { contractVerified = CatalogContract.TryVerifyFull(Paths.ManagedPath, build); }
+                catch (Exception ex) { Logger.LogWarning("Build contract check failed: " + ex.GetType().Name); }
+            }
+            supported = StartupPolicy.ConfigureBuild(build, unity, platform, optIn && !observe && !conflict, contractVerified);
             verified = supported && StartupPolicy.VerifiedBuild(build);
-            Logger.LogInfo("Assembly-CSharp MVID=" + build + " verified=" + verified + " AllowUnverifiedBuild=" + optIn);
+            string source = StartupPolicy.KnownBuild(build) ? "known" : verified ? "contract" : supported ? "trial" : "none";
+            Logger.LogInfo("Assembly-CSharp MVID=" + build + " verified=" + verified + " source=" + source + " AllowUnverifiedBuild=" + optIn);
+            if (verified && !conflict &&
+                (inspect || (!observe && (trimPaths || trimEvents || trimBuffers || collectMenu))))
+                Attempt("navigation verification", delegate { ConfigureNavigation(unity, platform); });
             if (verified && rounds)
                 Attempt("match history", delegate { history = new MatchHistory(Logger); });
             if (verified && !conflict &&
@@ -133,7 +145,7 @@ namespace RavenfieldMemory
             if (!supported || conflict || observe)
             {
                 Logger.LogInfo("No patches. Verified build=" + verified + " legacy plugin=" + conflict + " observe only=" + observe);
-                if (!supported) Notify("Inactive (requires Windows x64 Steam Stable build and BepInEx 5)", "未启用，需要 Windows 64 位、Steam 正式版和 BepInEx 5");
+                if (!supported) NotifyUnsupported(platform, unity, build);
                 else if (conflict) Notify("Inactive (LoadGuard or RFPoolEd conflict)", "未启用，检测到旧版插件冲突");
                 return;
             }
@@ -235,6 +247,32 @@ namespace RavenfieldMemory
             notice = "Ravenfield Memory " + Version + ": " + english + ".\n" + chinese + "。 See BepInEx/LogOutput.log.";
             noticeUntil = checkMenuAt = 0;
             Logger.LogWarning("Ravenfield Memory " + Version + ": " + english);
+        }
+
+        void NotifyUnsupported(bool platform, string unity, Guid build)
+        {
+            if (!platform)
+                Notify("Inactive (requires Windows x64 Steam Stable build and BepInEx 5)", "未启用，需要 Windows 64 位、Steam 正式版和 BepInEx 5");
+            else if (unity != StartupPolicy.ExpectedUnity)
+                Notify("Inactive (requires Unity " + StartupPolicy.ExpectedUnity + "; detected " + unity + ")",
+                    "未启用，需要 Unity " + StartupPolicy.ExpectedUnity + "，当前为 " + unity);
+            else if (build == Guid.Empty)
+                Notify("Inactive (Assembly-CSharp module not found)", "未启用，未找到游戏程序集 Assembly-CSharp");
+            else
+                Notify("Inactive (game update changed internal layout; wait for plugin update or set AllowUnverifiedBuild=true)",
+                    "未启用，游戏更新修改了内部结构，请等待插件更新，或在配置中将 AllowUnverifiedBuild 设为 true 尝试兼容模式");
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        void ConfigureNavigation(string unity, bool platform)
+        {
+            Guid navBuild = typeof(AstarPath).Module.ModuleVersionId;
+            bool navContract = false;
+            if (!StartupPolicy.KnownNavigation(navBuild))
+                navContract = NavigationContract.TryVerify(Paths.ManagedPath, navBuild);
+            bool navOk = StartupPolicy.ConfigureNavigation(navBuild, unity, platform, navContract);
+            string navSource = StartupPolicy.KnownNavigation(navBuild) ? "known" : navOk ? "contract" : "none";
+            Logger.LogInfo("AstarPathfindingProject MVID=" + navBuild + " verified=" + navOk + " source=" + navSource);
         }
 
         internal void NotifyCatalogDenied()

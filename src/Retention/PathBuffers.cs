@@ -10,7 +10,6 @@ namespace RavenfieldMemory
     internal sealed class PathBuffers
     {
         const BindingFlags Fields = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
-        internal static readonly Guid Audited = new Guid("8934ab06-3b88-465a-bfca-7e5c18b703f9");
         readonly WeakReference[][] generations = new WeakReference[6][];
         int next;
         WeakReference owner;
@@ -43,7 +42,7 @@ namespace RavenfieldMemory
 
         internal string Capture(bool track, bool trim, AstarPath retiring = null)
         {
-            if (typeof(AstarPath).Module.ModuleVersionId != Audited) return "bufferStatus=0";
+            if (!StartupPolicy.VerifiedNavigation(typeof(AstarPath).Module.ModuleVersionId)) return "bufferStatus=0";
             if (track)
             {
                 owner = null;

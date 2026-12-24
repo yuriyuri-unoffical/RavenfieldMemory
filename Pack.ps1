@@ -11,16 +11,16 @@ $out = Join-Path $root 'dist'
 $buildDir = Join-Path $root 'build'
 if ($Deterministic) {
     & "$root\Build.ps1" -Deterministic -Game $Game -RoslynCsc $RoslynCsc | Out-Null
-    $out = Join-Path $out '0.9.3'
+    $out = Join-Path $out '0.9.4'
     $buildDir = Join-Path $buildDir 'deterministic'
 } elseif ($RoslynCsc -or $PSBoundParameters.ContainsKey('Game')) {
     throw 'Use -Game or -RoslynCsc with -Deterministic.'
 } else {
-    $out = Join-Path $out '0.9.3-dev'
+    $out = Join-Path $out '0.9.4-dev'
 }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $sources = @(
-    'SECURITY.md','Verify-v0.9.3.ps1','docs/WORKSHOP-0.9.3.txt',
+    'SECURITY.md','Verify-v0.9.4.ps1','docs/WORKSHOP-0.9.4.txt',
     'tests/VehiclePreviewChecks.cs','tests/VehiclePreviewRuntimeChecks.cs','tests/VehicleThumbStoreChecks.cs',
     'tests/SkinPreviewChecks.cs','tests/PickerReloadChecks.cs',
     'src/StartupPolicy.cs','tests/StartupChecks.cs','tests/MemoryPauseChecks.cs','tests/CatalogLoadingChecks.cs',
@@ -36,7 +36,7 @@ $sources = @(
     'docs/M1.zh-CN.md','docs/M1-RESULTS.zh-CN.md','docs/M2.zh-CN.md','docs/M0-041.zh-CN.md','docs/SHADERS.zh-CN.md','tests/ShaderSourceChecks.cs','src/ShaderSource.cs','src/ShaderReuse.cs','tests/ShaderReuseChecks.cs','tests/ShaderReuseRuntimeChecks.cs','tests/MissingEventChecks.cs','src/MissingEvent.cs','tools/census/shader_index.py','tests/SceneResourcesILChecks.cs','src/PreviewImages.cs','tests/PreviewChecks.cs','tests/TextAssetScanChecks.cs','tests/AnimationFallbackChecks.cs',
     'tests/RotationChecks.cs','src/ScriptGuards.cs','src/AssetCensus.cs','src/SceneResources.cs','src/ObjectCacheFix.cs','src/TextAssetScan.cs','src/AnimationFallback.cs',
     'docs/RETENTION.zh-CN.md','docs/retention.png',
-    'src/Retention/NavigationShutdown.cs','src/Retention/RetentionSession.cs','src/Retention/PathPools.cs','src/Retention/PathBuffers.cs','src/Retention/SceneCohorts.cs','src/Retention/EventRoots.cs',
+    'src/Retention/NavigationContract.cs','src/Retention/NavigationShutdown.cs','src/Retention/RetentionSession.cs','src/Retention/PathPools.cs','src/Retention/PathBuffers.cs','src/Retention/SceneCohorts.cs','src/Retention/EventRoots.cs',
     'tests/RetentionSessionChecks.cs','tests/PathPoolsChecks.cs','tests/PathBuffersChecks.cs','tests/SceneCohortsChecks.cs','tests/EventRootsChecks.cs',
     'src/TrackerGuard.cs','src/FrameWindow.cs','src/MatchHistory.cs','src/MemoryCounters.cs','src/Plugin.cs',
     'src/Icons/GifPreview.cs','src/Icons/IconPath.cs','src/Icons/Icons.cs',
@@ -94,7 +94,7 @@ function Write-LocalZip {
 }
 $binary=Get-Item -LiteralPath "$buildDir\RavenfieldMemory.dll"
 if ($Deterministic) {
-    foreach ($item in $binary.FullName,"$buildDir\inputs.sha256","$root\Verify-v0.9.3.ps1","$root\SECURITY.md") {
+    foreach ($item in $binary.FullName,"$buildDir\inputs.sha256","$root\Verify-v0.9.4.ps1","$root\SECURITY.md") {
         Copy-Item -LiteralPath $item -Destination $out -Force
     }
 }
@@ -109,7 +109,7 @@ $hashes=@(
     Write-LocalZip 'RavenfieldMemory-plugin.zip' ([ordered]@{'BepInEx/plugins/RavenfieldMemory/LICENSE'=(Join-Path $root 'LICENSE');'BepInEx/plugins/RavenfieldMemory/NOTICE.md'=(Join-Path $root 'NOTICE.md');'BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll'=$binary.FullName})
     Get-FileHash -LiteralPath $binary.FullName
     if ($Deterministic) {
-        Get-FileHash -LiteralPath "$out\inputs.sha256","$out\SECURITY.md","$out\Verify-v0.9.3.ps1"
+        Get-FileHash -LiteralPath "$out\inputs.sha256","$out\SECURITY.md","$out\Verify-v0.9.4.ps1"
     }
 )
 $hashes | ForEach-Object {"$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"} | Set-Content "$out\SHA256SUMS.txt" -Encoding ASCII

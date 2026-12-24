@@ -1,4 +1,4 @@
-# Ravenfield Memory 0.9.3
+# Ravenfield Memory 0.9.4
 
 ## 安装前必读 / Before you install
 
@@ -13,16 +13,16 @@
 
 **给装了上百个 Mod 的《战地模拟器》玩家。** 先看目录和缩略图，等选好阵容再加载模型、贴图和音频。同一阵容换图时，内存允许就直接复用上一局的资源。
 
-[发布文件 / Releases](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases) · [安装与回退](docs/INSTALL.zh-CN.md) · [核验指南 / Verification](SECURITY.md) · [Verify-v0.9.3.ps1](Verify-v0.9.3.ps1) · [从源码构建](#build-from-source)
+[发布文件 / Releases](https://github.com/yuriyuri-unoffical/RavenfieldMemory/releases) · [安装与回退](docs/INSTALL.zh-CN.md) · [核验指南 / Verification](SECURITY.md) · [Verify-v0.9.4.ps1](Verify-v0.9.4.ps1) · [从源码构建](#build-from-source)
 
-**0.9.3 选择菜单**　载具列表优先加载可见格子的预览，已生成的模组载具缩略图可在下次启动时复用。修复快速筛选后部分皮肤一直显示 WAOW 的问题。升级可沿用 0.9.2 的目录缓存。
+**0.9.4 长期兼容更新**　支持 12 月 24 日 Steam 正式版更新（Build 27595107），并加入目录、运行时与 A* 导航结构契约自动自检：后续 Unity 2020.3.49f1 小型热更新在结构不变时会自动启用并复用已有目录与载具缩略图；若内部结构变化则安全停用并给出明确原因。延续 0.9.3 的可见区载具预览、磁盘缩略图缓存与皮肤预览修复。
 
-**0.9.3 picker updates**　The vehicle picker loads visible previews first and can reuse cached mod vehicle thumbnails on later launches. Fixed skin previews getting stuck on WAOW after rapid filtering. You can keep your 0.9.2 catalog.
+**0.9.4 build compatibility**　Adds support for Steam stable Build 27595107 and automatic structural-contract verification for catalog, runtime and A* navigation layouts so future Unity 2020.3.49f1 hotfixes activate automatically and keep existing catalogs and vehicle thumbnails when audited layouts stay intact. Retains the 0.9.3 viewport-gated vehicle previews, cached thumbnails and skin preview fixes.
 
-**[0.9.3 DLL 校验值 / DLL SHA-256](SECURITY.md)**
+**[0.9.4 DLL 校验值 / DLL SHA-256](SECURITY.md)**
 
 请将解压后 `RavenfieldMemory.dll` 的 SHA-256 与校验清单中同名文件的数值对照。<br>
-Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in the v0.9.3 checksum list.
+Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in the v0.9.4 checksum list.
 
 **源码公开 · 仅限非商业用途**　按 [PolyForm Noncommercial 1.0.0](LICENSE) 许可使用、修改和分享。分发时请附许可全文或链接，并保留 [署名声明](NOTICE.md)。许可仅覆盖本项目自有代码，不包含游戏、工坊内容或第三方依赖。
 
@@ -80,9 +80,9 @@ Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in th
 
 ## 运行与停用
 
-0.9.3 默认支持两份已核验的 Assembly-CSharp，旧版 MVID 以 `01e42e23` 开头，Steam 正式版 27380233 以 `49372f45` 开头。两版都无需修改配置。插件核对完整 MVID、Unity 2020.3.49f1、Windows x64 与 BepInEx 5。仅当 BepInEx 成功加载插件时才能显示降级提示。
+0.9.4 默认内置三份已核验的 Assembly-CSharp（旧版 `01e42e23`、Steam 正式版 27380233 的 `49372f45`、Steam 正式版 27595107 的 `e9c0a21d`）。遇到未来的 Unity 2020.3.49f1 热更新时，插件会先用 `Mono.Cecil` 自动核验全部目录读写点、运行时结构与 A* 导航契约；契约完全匹配时自动完整启用，无需改配置。只有游戏真正修改了内部结构且未开启实验开关时，插件才会安全停用并给出明确提示。仅当 BepInEx 成功加载插件时才能显示降级提示。
 
-**Future Steam updates**  Both reviewed builds work with the defaults. Unknown builds are inactive by default. On the same Unity version, advanced users can try `[General]` → `AllowUnverifiedBuild = true` and restart. Compatibility mode checks patch targets, skips incompatible modules and uses a separate catalog per unverified build. The first scan can use more RAM. Check `BepInEx/LogOutput.log` for skipped modules. If problems occur, reset the option to `false` and restart.
+**Future Steam updates**  Reviewed builds (`01e42e23`, `49372f45`, `e9c0a21d`) activate immediately. On future Unity 2020.3.49f1 hotfixes with a new MVID, the plugin automatically runs read-only structural contract checks (`CatalogContract` + `NavigationContract`) via BepInEx's `Mono.Cecil` and activates normally if all audited fields, access sites and critical IL match. If a game update genuinely changes internal layouts, the plugin fails closed with a specific notice; advanced users can optionally try `[General]` → `AllowUnverifiedBuild = true` for limited compatibility mode (isolated per-MVID catalog, skipping unverified modules). Check `BepInEx/LogOutput.log` for verification details.
 
 1. 先关闭游戏。若曾安装 RF Load Guard、RF Pooled 等旧实验版，请先移出插件目录并备份。检测到旧版插件 ID 时本插件只观察。请勿将其他插件或游戏文件一起删除。
 2. 将插件 ZIP 解压到已装 BepInEx 的游戏根目录，得到 `BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll`。按平常方式启动。无需复制作者的工坊内容、缓存、配置或测试程序。
@@ -90,7 +90,7 @@ Compare the SHA-256 of the extracted `RavenfieldMemory.dll` with its entry in th
 4. 更改 `BepInEx/config/org.ravenfield.memory.cfg` 后重启。若有图标或兼容问题，可用 ObserveOnly 排查。完全停用只需退出游戏，把本插件文件夹移出 plugins。
 5. 本插件不改变订阅、启用项、存档和原始文件。读取像素的其他插件可能依赖图标保留 CPU 副本，或者要求启动时图标已经可用。需要在登记阶段读像素时，关闭 OnDemand 和 ReleaseCpuCopy 两项，或启用 ObserveOnly。只关闭 ReleaseCpuCopy 仍会延迟取图。浏览大量图片后部分贴图仍会留在内存。
 
-## 0.9.3 配置默认值
+## 0.9.4 配置默认值
 
 下表是新配置的默认值。升级会保留已有设置。已安装本地分块缓存时，首次生成配置会自动打开 `BundleCache` 和 `VerifyAhead`。
 
@@ -231,7 +231,7 @@ RetireChangedSelection 允许跨选择核对，在整个项目进出选择时保
 
 ## Build from source
 
-Use Windows PowerShell or PowerShell 7 with .NET Framework 4.x, Visual Studio 2022 Build Tools (Roslyn), and the stable 64-bit Steam game with BepInEx 5 installed. Run these commands in the extracted v0.9.3 source directory. The build references local game assemblies without copying them. It does not download or install files into the game.
+Use Windows PowerShell or PowerShell 7 with .NET Framework 4.x, Visual Studio 2022 Build Tools (Roslyn), and the stable 64-bit Steam game with BepInEx 5 installed. Run these commands in the extracted v0.9.4 source directory. The build references local game assemblies without copying them. It does not download or install files into the game.
 
 ```powershell
 $env:RAVENFIELD_DIR = '<your Ravenfield directory>'
@@ -239,7 +239,7 @@ $env:RAVENFIELD_DIR = '<your Ravenfield directory>'
 .\Pack.ps1 -Deterministic -Game $env:RAVENFIELD_DIR
 ```
 
-The v0.9.3 release archives and checksums go to `dist/0.9.3/`. Use [Verify-v0.9.3.ps1](Verify-v0.9.3.ps1) with the [verification guide](SECURITY.md) to check the extracted release DLL.
+The v0.9.4 release archives and checksums go to `dist/0.9.4/`. Use [Verify-v0.9.4.ps1](Verify-v0.9.4.ps1) with the [verification guide](SECURITY.md) to check the extracted release DLL.
 
 Run `.\Test.ps1` without a configured game path for the synthetic tests. Pass `-Scan <mod folder>` alongside `-Game` for an optional read-only header census. To compile only, use `.\Build.ps1 -Game '<your Ravenfield directory>'`. The built DLL is under `build/`.
 
