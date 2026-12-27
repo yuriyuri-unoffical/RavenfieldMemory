@@ -75,9 +75,9 @@ namespace RavenfieldMemory
             verifiedNav = Guid.Empty;
         }
 
-        internal static bool AllowTwoStage(bool requested, IEnumerable<string> plugins, IEnumerable<string> assemblies)
+        internal static bool NeedsRavenMBridge(bool requested, IEnumerable<string> plugins, IEnumerable<string> assemblies)
         {
-            return requested && !HasRavenM(plugins) && !HasRavenM(assemblies);
+            return requested && (HasRavenM(plugins) || HasRavenM(assemblies));
         }
 
         static bool HasRavenM(IEnumerable<string> names)

@@ -13,11 +13,11 @@ static class StartupChecks
     static void Main()
     {
         var clean = new[] { "org.ravenfield.memory", "RavenfieldMemory", "RavenMod", "RavenMusic" };
-        Check(StartupPolicy.AllowTwoStage(true, clean, clean), "unrelated plugin blocked");
-        Check(!StartupPolicy.AllowTwoStage(false, clean, clean), "manual off ignored");
-        Check(!StartupPolicy.AllowTwoStage(true, new[] { "net.foo.ravenm.core" }, clean), "plugin GUID");
-        Check(!StartupPolicy.AllowTwoStage(true, clean, new[] { "RavenM" }), "assembly name");
-        Check(!StartupPolicy.AllowTwoStage(true, clean, new[] { "RavenMPlugin" }), "plugin assembly");
+        Check(!StartupPolicy.NeedsRavenMBridge(true, clean, clean), "unrelated plugin matched");
+        Check(!StartupPolicy.NeedsRavenMBridge(false, new[] { "RavenM" }, clean), "manual off ignored");
+        Check(StartupPolicy.NeedsRavenMBridge(true, new[] { "net.foo.ravenm.core" }, clean), "plugin GUID");
+        Check(StartupPolicy.NeedsRavenMBridge(true, clean, new[] { "RavenM" }), "assembly name");
+        Check(StartupPolicy.NeedsRavenMBridge(true, clean, new[] { "RavenMPlugin" }), "plugin assembly");
         Check(!StartupPolicy.ReleaseStaticMeshesDefault, "mesh release must be opt-in");
         Check(StartupPolicy.VerifiedBuild(new Guid("01e42e23-7b0e-4530-876b-1f40739138ce")), "previous");
         Check(StartupPolicy.VerifiedBuild(new Guid("49372f45-3773-4e55-a091-fa5215583be0")), "build 27380233");

@@ -99,7 +99,35 @@ static class AnimationFallbackChecks
         Check(helper.IsStatic && helper.ReturnType == typeof(Transform) &&
             helper.GetParameters().Select(p => p.ParameterType).SequenceEqual(
                 new[] { typeof(ActiveRaggy), typeof(Animator), typeof(Actor) }), "Unexpected helper signature");
-        var body = PatchProcessor.GetOriginalInstructions(helper, out il);
+        var both = new List<CodeInstruction>();
+        foreach (var id in new[] { HumanBodyBones.Spine, HumanBodyBones.Head })
+        {
+            both.Add(new CodeInstruction(OpCodes.Ldarg_0));
+            both.Add(new CodeInstruction(OpCodes.Ldfld, typeof(Actor).GetField("ragdoll")));
+            both.Add(new CodeInstruction(OpCodes.Ldc_I4_S, (sbyte)id));
+            both.Add(new CodeInstruction(OpCodes.Callvirt, original));
+            both.Add(new CodeInstruction(OpCodes.Callvirt, typeof(Transform).GetProperty("position").GetGetMethod()));
+            both.Add(new CodeInstruction(id == HumanBodyBones.Head ? OpCodes.Stloc_1 : OpCodes.Stloc_0));
+        }
+        both.Add(new CodeInstruction(OpCodes.Ldloc_0));
+        both.Add(new CodeInstruction(OpCodes.Ldloc_1));
+        both.Add(new CodeInstruction(OpCodes.Ldc_R4, 0.65f));
+        both.Add(new CodeInstruction(OpCodes.Call, typeof(Vector3).GetMethod("Lerp")));
+        var blended = AnimationFallback.Rewrite(both).ToList();
+        var head = typeof(AnimationFallback).GetMethod("AnimatedHead");
+        Check(blended.Count == both.Count + 4 && blended[5].Calls(helper) && blended[13].Calls(head) &&
+            blended.Skip(14).SequenceEqual(both.Skip(10)), "HavenM blend or bone order changed");
+        Reject(both.Take(both.Count - 1));
+        Reject(both.Select((op,i) => i == 8 ? both[2] : op));
+        Reject(both.Select((op,i) => i == 13 ? both[12] : op));
+        var common = AccessTools.DeclaredMethod(typeof(AnimationFallback), "AnimatedBone");
+        foreach (var method in new[] { helper, head })
+        {
+            var route = PatchProcessor.GetOriginalInstructions(method, out il);
+            Check(route.Any(c => c.Calls(common)) && route.Any(c => c.LoadsConstant(
+                (int)(method == helper ? HumanBodyBones.Spine : HumanBodyBones.Head))), "Wrong bone fallback");
+        }
+        var body = PatchProcessor.GetOriginalInstructions(common, out il);
         foreach (var getter in new[] { typeof(Animator).GetProperty("avatar"), typeof(Avatar).GetProperty("isHuman"),
             typeof(Avatar).GetProperty("isValid"), typeof(Component).GetProperty("transform") })
             Check(body.Any(c => c.Calls(getter.GetGetMethod())), "Missing check or fallback");

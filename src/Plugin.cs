@@ -22,7 +22,7 @@ namespace RavenfieldMemory
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Id = "org.ravenfield.memory";
-        public const string Version = "0.9.4";
+        public const string Version = "0.9.5";
         bool supported, verified, monitor, icons, reload, queue, disabled, catalog;
         bool tracker, rotation, retry, objectCache, scenes, snapshot, animation, census, played, previews, shaders, events, routes;
         ReloadMaintenance maintenance;
@@ -78,6 +78,7 @@ namespace RavenfieldMemory
             bool fixScene = Config.Bind("Fixes", "SceneResources", true, "Retire confirmed dead owners' private scene resources after returning to the menu.").Value;
             bool fixTexts = Config.Bind("Fixes", "TextAssetSnapshot", false, "Experimental. Release the final TextAsset array after registration. May affect later indirect lookups.").Value;
             bool fixAnimation = Config.Bind("Fixes", "AnimationFallback", true, "Use the actor root for center queries if the animated skeleton is unavailable.").Value;
+            bool havenWeapon = Config.Bind("Fixes", "HavenWeaponGuard", true, "Treat weapons without a projectile as non-grenades in HavenM AI.").Value;
             bool backoff = Config.Bind("Experimental", "RetryFaultingUpdates", false, "After eight identical nil-index failures, retry only the failing script Update every 0.25 seconds until success. May affect script timing.").Value;
             bool guardRotation = Config.Bind("Experimental", "GuardCopyRotation", true, "Skip only frames when CopyRotation has no live target.").Value;
             bool audit = Config.Bind("Experimental", "AuditReload", false, "Track repeated registrations on menu content reload.").Value;
@@ -164,6 +165,7 @@ namespace RavenfieldMemory
             if (fixScene) Attempt("scene resources", delegate { SceneResources.Install(Logger); scenes = true; });
             if (fixTexts) Attempt("text assets", delegate { TextAssetScan.Install(Logger); snapshot = true; });
             if (fixAnimation) Attempt("animation", delegate { AnimationFallback.Install(Logger); animation = true; });
+            if (verified && havenWeapon) Attempt("HavenM projectile", delegate { HavenWeaponGuard.Install(Logger); });
             if (guardRotation) Attempt("rotation", delegate { RotationGuard.Install(Logger); rotation = true; });
             if (deduplicate) Attempt("tracker", delegate { TrackerGuard.Install(Logger); tracker = true; });
             if (release || defer) Attempt("icons", delegate { Icons.Install(this, Logger, release, defer); icons = true; });
@@ -174,11 +176,12 @@ namespace RavenfieldMemory
             // BepInEx populates PluginInfos incrementally in Awake. Start runs
             // after the other plugins' Awake methods, before mod dispatch.
             installLoading = delegate {
-                if (twoStage && !StartupPolicy.AllowTwoStage(twoStage, Chainloader.PluginInfos.Keys,
-                    AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name)))
+                bool needsBridge = StartupPolicy.NeedsRavenMBridge(twoStage, Chainloader.PluginInfos.Keys,
+                    AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetName().Name));
+                if (needsBridge && (!verified || !RavenMBridge.Install(Logger)))
                 {
                     twoStage = false;
-                    Notify("TwoStageLoading disabled (RavenM conflict)", "检测到 RavenM，已停用两阶段加载");
+                    Notify("Using native mod loading for this RavenM version", "当前 RavenM 版本使用原版模组加载");
                 }
                 bool first = false;
                 if (twoStage && !verified)
@@ -240,6 +243,7 @@ namespace RavenfieldMemory
             if (installLoading == null) return;
             Attempt("loading", installLoading);
             installLoading = null;
+            if (!catalog) RavenMBridge.Shutdown();
         }
 
         void Notify(string english, string chinese)
@@ -380,6 +384,7 @@ namespace RavenfieldMemory
 
         void Update()
         {
+            if (catalog) RavenMBridge.Tick();
             if (notice != null && Time.realtimeSinceStartup >= checkMenuAt)
             {
                 float time = Time.realtimeSinceStartup;
@@ -493,6 +498,7 @@ namespace RavenfieldMemory
 
         void OnDestroy()
         {
+            Attempt("RavenM shutdown", RavenMBridge.Shutdown);
             CloseCsv();
             if (highWater > 0) Logger.LogInfo("Sampled private working set peak bytes=" + highWater);
             Attempt("navigation shutdown", NavigationShutdown.Shutdown);
@@ -505,6 +511,7 @@ namespace RavenfieldMemory
             if (previews) Attempt("preview shutdown", PreviewImages.Shutdown);
             if (snapshot) Attempt("text assets shutdown", TextAssetScan.Shutdown);
             if (animation) Attempt("animation shutdown", AnimationFallback.Shutdown);
+            Attempt("HavenM projectile shutdown", HavenWeaponGuard.Shutdown);
             if (tracker) Attempt("tracker shutdown", TrackerGuard.Shutdown);
             if (reload) Attempt("reload shutdown", ReloadAudit.Shutdown);
             if (warning) Destroy(warning);

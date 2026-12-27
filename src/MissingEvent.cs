@@ -22,7 +22,19 @@ namespace RavenfieldMemory
                 if (target == null || target.IsStatic || target.ReturnType != typeof(void))
                     throw new MissingMethodException();
                 var existing = Harmony.GetPatchInfo(target);
-                if (existing != null && existing.Owners.Count != 0) throw new InvalidOperationException();
+                // RavenM reports a destroyed object in a void prefix. It neither
+                // replaces the body nor consumes our terminal Lua event.
+                if (existing != null && existing.Owners.Count != 0)
+                {
+                    if (existing.Prefixes.Count != 1 || existing.Postfixes.Count != 0 ||
+                        existing.Transpilers.Count != 0 || existing.Finalizers.Count != 0)
+                        throw new InvalidOperationException();
+                    var prefix = existing.Prefixes[0].PatchMethod;
+                    if (prefix.DeclaringType == null || prefix.DeclaringType.FullName != "RavenM.DestructibleDiePatch" ||
+                        prefix.DeclaringType.Assembly.GetName().Name != "RavenM" ||
+                        prefix.Name != "Prefix" || prefix.ReturnType != typeof(void))
+                        throw new InvalidOperationException();
+                }
                 patches = new Harmony(Owner);
                 patches.Patch(target, transpiler: new HarmonyMethod(typeof(MissingEvent), "Rewrite"));
                 logger.LogInfo("Missing scene event guard enabled");

@@ -19,6 +19,7 @@ try{
     & "$PSScriptRoot\tests\RetentionReportChecks.ps1"
     Invoke-LocalCheck DigestChecks @('src\ContentDigest.cs')
     Invoke-LocalCheck StartupChecks @()
+    Invoke-LocalCheck RavenMBridgeChecks @('src\Catalog\RavenMBridge.cs')
     Invoke-LocalCheck MemoryPauseChecks @('src\Queue\LoadPressure.cs')
     Invoke-LocalCheck CatalogLoadingChecks @('src\Catalog\CatalogLoading.cs')
     Invoke-LocalCheck VehicleThumbStoreChecks @('src\Catalog\VehicleThumbStore.cs') @('/reference:System.Drawing.dll')

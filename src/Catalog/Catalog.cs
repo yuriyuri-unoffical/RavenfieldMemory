@@ -24,6 +24,7 @@ namespace RavenfieldMemory
         // VehicleInfo's native Equals and GetHashCode read prefab, which is null while cold.
         static ConditionalWeakTable<VehicleInfo, Slot> vehicles = new ConditionalWeakTable<VehicleInfo, Slot>();
         static readonly List<Package> packages = new List<Package>();
+        internal static bool HasDeferredPackages { get { return packages.Count != 0; } }
         static readonly HashSet<string> reservedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static Harmony harmony;
         static ManualLogSource log;
@@ -49,6 +50,7 @@ namespace RavenfieldMemory
                     SkinPreview.Install(harmony);
                     PickerReload.Install(harmony);
                     VehiclePreview.Install(harmony, logger);
+                    HangarBridge.Install(logger);
                 }
                 harmony.Patch(AccessTools.Method(typeof(ModManager), "GetTextAssetBundleId"),
                     prefix: new HarmonyMethod(typeof(Catalog), "ScriptBundle"));
@@ -93,7 +95,7 @@ namespace RavenfieldMemory
 
         static bool TryRegister(LoadModWorker worker, FileInfo file, ModInformation mod)
         {
-            if (ModManager.instance.strictModVersionFilter) return false;
+            if (RavenMBridge.Native || ModManager.instance.strictModVersionFilter) return false;
             CatalogRecord record = null;
             try
             {
@@ -158,7 +160,7 @@ namespace RavenfieldMemory
 
         static void Harvest(ModContentInformation __0)
         {
-            if (registering != null || string.IsNullOrEmpty(__0.bundlePath)) return;
+            if (registering != null || RavenMBridge.Native || string.IsNullOrEmpty(__0.bundlePath)) return;
             try
             {
                 if (CatalogStore.Harvest(__0)) ++harvested;
@@ -272,6 +274,7 @@ namespace RavenfieldMemory
 
         static void Clear()
         {
+            HangarBridge.Closed();
             CancelLoad();
             VehiclePreview.Clear();
             Indexing = false;
@@ -298,6 +301,7 @@ namespace RavenfieldMemory
 
         internal static void Remove()
         {
+            HangarBridge.Shutdown();
             CancelLoad();
             VehiclePreview.Shutdown();
             Indexing = false;

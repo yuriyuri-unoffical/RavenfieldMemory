@@ -1,9 +1,9 @@
-# Ravenfield Memory 0.9.4 安装与回退
+# Ravenfield Memory 0.9.5 安装与回退
 
 ## 安装前必读 / Before you install
 
-1. **平台 / Compatibility**　仅支持 Windows 64 位、Steam 正式版 Ravenfield 和 BepInEx 5。暂不支持 Beta 分支、Linux、macOS 或 RavenM 联机。<br>
-   Requires 64-bit Windows, the stable Steam build of Ravenfield and BepInEx 5. Beta branches, Linux, macOS and RavenM multiplayer are unsupported.
+1. **平台 / Compatibility**　仅支持 Windows 64 位、Steam 正式版 Ravenfield 和 BepInEx 5。暂不支持 Beta 分支、Linux 和 macOS。<br>
+   Requires 64-bit Windows, the stable Steam build of Ravenfield and BepInEx 5. Beta branches, Linux and macOS are unsupported.
 2. **手动安装 / Manual install**　工坊订阅只会下载压缩包。先安装 BepInEx 5，再将 `RavenfieldMemory.dll` 放入 `BepInEx/plugins/RavenfieldMemory/`。<br>
    Subscribing only downloads the ZIP. Install BepInEx 5, then put `RavenfieldMemory.dll` in `BepInEx/plugins/RavenfieldMemory/`.
 3. **首次启动 / First launch**　首次采集目录时，内存占用可能接近原版。8–16 GB 电脑遇到内存紧张时，可按提示安全退出，再手动重启游戏。通常第二次启动就能复用已有记录、降低内存占用。完成采集所需次数取决于可用内存和模组数量。<br>
@@ -18,6 +18,15 @@
 3. 把压缩包解压到含 `ravenfield.exe` 的目录。确认 `BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll` 存在。工坊更新后需要手动重新解压。若要自动启用下方的可选缓存，请在首次生成配置前建好。
 4. 启动游戏，看到 `Indexing new mods` 时，插件正在采集新模组，首次可能要等几分钟。已完成的记录会逐包保存，后续启动时复用。新增、更新或不适合按需加载的模组仍可能需要完整加载。开局出现 `Loading mods` 时请等待进度完成。
 
+**0.9.5 模组兼容性 / Mod compatibility**
+
+- **JVCO 1.1.0**　载具缩略图从缓存读取时也会显示装甲预览按钮。打开预览时加载选中的载具，关闭后允许释放资源。<br>
+  Cached thumbnails now show the armor preview button. Opening the hangar loads the selected vehicle and keeps it resident until the preview closes.
+- **HavenM（12 月 25 日版 / Dec 25 build）**　保留脊柱与头部的位置混合。动画骨骼不可用时回退到角色根节点。AI 遇到没有弹体的武器时按非手雷处理。<br>
+  The actor center keeps HavenM’s spine and head blend. Unavailable animated bones fall back to the actor root. AI treats weapons without a projectile as non-grenades.
+- **RavenM Community EA40**　单机仍可按需加载。进房后完整加载房间模组，内存占用会增加。退房回到菜单后恢复本地目录。已实测单账号私人房建房、开局和退房。客户端模组切换在本机模拟，尚未验证双人同步。<br>
+  Single-player keeps on-demand loading. Joining a lobby fully loads its mods and can increase RAM use. Leaving restores the local catalog in the menu. One Steam account tested hosting, playing and leaving a private lobby. Client mod switching was simulated locally. Two-player synchronization remains untested.
+
 ## 0.9.3 选择菜单
 
 从 0.9.2 升级时只需替换 DLL，已有目录可继续使用。以下功能随已核验构建的两阶段加载生效。
@@ -29,11 +38,11 @@
 
 ## 后续游戏热修
 
-0.9.4 默认支持旧版 `01e42e23`、Steam 正式版 27380233 的 `49372f45` 以及 Steam 正式版 27595107 的 `e9c0a21d`（均为程序集 MVID 前八位），无需开实验开关。
+0.9.5 默认支持旧版 `01e42e23`、Steam 正式版 27380233 的 `49372f45` 以及 Steam 正式版 27595107 的 `e9c0a21d`（均为程序集 MVID 前八位），无需开实验开关。
 
 后续若游戏推送同一 Unity 版本（`2020.3.49f1`）的小型热修并生成新的 MVID，插件会在启动时自动用 `Mono.Cecil` 核验所有冷字段读写点、关键方法签名与 A* 导航结构；若结构完全一致，会**自动以已核验状态完整启用**并继续复用已有目录与缩略图缓存。
 
-只有当游戏大改了插件依赖的内部结构导致自动契约检查未通过时，插件才会安全停用并提示“游戏更新修改了内部结构”。此时建议等待对应插件更新；如需提前试用有限兼容模式，可关游戏后在 `BepInEx/config/org.ravenfield.memory.cfg` 的 `[General]` 下将 `AllowUnverifiedBuild = false` 改为 `true` 并重启（仍需 Windows x64、BepInEx 5 和 Unity 2020.3.49f1，不绕过 RavenM 冲突检查）。
+只有当游戏大改了插件依赖的内部结构导致自动契约检查未通过时，插件才会安全停用并提示“游戏更新修改了内部结构”。此时建议等待对应插件更新；如需提前试用有限兼容模式，可关游戏后在 `BepInEx/config/org.ravenfield.memory.cfg` 的 `[General]` 下将 `AllowUnverifiedBuild = false` 改为 `true` 并重启（仍需 Windows x64、BepInEx 5 和 Unity 2020.3.49f1，未经核验的游戏版本与 RavenM 同时使用时采用原生加载）。
 
 兼容模式会跳过检查失败的模块，暂不执行连局引用清理、着色器复用、重载实验及静态网格释放等操作。两阶段加载还会核对游戏方法签名和资源字段的访问位置。未知版本按完整 MVID 单独建目录，首次采集时内存可能升高。通过这些检查仍可能遇到兼容问题。异常时改回 `false` 并重启，查看 `BepInEx/LogOutput.log`。
 
@@ -48,11 +57,12 @@
 
 ## 配置与已知限制
 
-修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.4 **新配置**的默认值。
+修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.5 **新配置**的默认值。
 
 | 分组 | 默认设置 | 说明 |
 |---|---|---|
-| `[Loading]` | `TwoStageLoading = true` | 启用目录采集和按需加载。检测到 RavenM 时本次运行仅自动关闭此项，暂不支持联机。 |
+| `[Fixes]` | `HavenWeaponGuard = true` | HavenM 的 AI 将无弹体武器视为非手雷。 |
+| `[Loading]` | `TwoStageLoading = true` | 启用目录采集和按需加载。RavenM 房间内完整加载。无法识别 RavenM 接口时，本次启动使用原生加载。 |
 | `[Loading]` | `DynamicAdmission = false` | 默认仍允许上述自动保护。设为 `true` 可强制启用队列内存保护。 |
 | `[Loading]` | `ReleasePolicy = Smart` | 内存充足时复用上一局资源，内存紧张或回菜单满 5 分钟时释放，保留当前预览。要每局都释放非预览资源，可选 `Always`。 |
 | `[Memory]` | `ReleaseStaticMeshes = false` | 保留静态网格的 CPU 副本，供需要读取顶点的脚本使用。旧版配置为 `true` 时，需手动改为 `false` 才会采用新默认值。 |

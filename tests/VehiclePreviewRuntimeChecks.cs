@@ -289,6 +289,12 @@ namespace RavenfieldMemory
     }
     static class SkinPreview { internal static bool Begin(SkinEntryObject row) { return true; } }
     static class CatalogStore { internal static string ThumbnailFolder; }
+    static class HangarBridge
+    {
+        internal static Catalog.Package Displayed { get; set; }
+        internal static HashSet<VehicleEntryObject> Attached = new HashSet<VehicleEntryObject>();
+        internal static void Attach(VehicleEntryObject row) { Attached.Add(row); }
+    }
     static class Catalog
     {
         internal static bool Loading = false;
@@ -451,6 +457,12 @@ static class VehiclePreviewRuntimeChecks
         CompleteRender(true);
         Frame();
         Check(smallRow.hasLoadedImageAndData && !VehiclePreview.Pinned(small), "completed preferred vehicle held its slot");
+        Check(HangarBridge.Attached.Contains(smallRow) && HangarBridge.Attached.Contains(official),
+            "JVCO callback missing on a completed row");
+        HangarBridge.Displayed = small;
+        Check(VehiclePreview.Pinned(small) && !VehiclePreview.Pinned(oversized), "wrong hangar package pinned");
+        HangarBridge.Displayed = null;
+        Check(!VehiclePreview.Pinned(small), "closed hangar retained its package");
 
         var pendingDisk = Row(small, 1);
         VehiclePreview.Offer(pendingDisk);

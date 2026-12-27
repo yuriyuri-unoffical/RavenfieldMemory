@@ -335,6 +335,7 @@ namespace RavenfieldMemory
                 CatalogPreview.PreviewUnavailable(item);
                 markLoaded(item, true);
             }
+            HangarBridge.Attach(item);
         }
 
         static bool UpdateRow(VehicleEntryObject __instance)
@@ -877,7 +878,7 @@ namespace RavenfieldMemory
 
         internal static bool Pinned(Package package)
         {
-            return package == loading || (clone && package == clonePackage) ||
+            return package == HangarBridge.Displayed || package == loading || (clone && package == clonePackage) ||
                 (rendering != null && package == rendering.Owner) ||
                 (waitingSkin && package == waitingSkinPackage) || package == cameraSkinPackage ||
                 (package == preferred && current != null &&
