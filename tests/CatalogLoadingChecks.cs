@@ -131,6 +131,18 @@ namespace RavenfieldMemory
         internal static int starts;
         internal static void StartLevel(MapEntryData map, GameModeParameters options) { ++starts; }
     }
+    static class JumBridge
+    {
+        internal static Catalog.Package choice;
+        internal static int calls;
+        internal static bool IncludeSelection(HashSet<Catalog.Package> selected)
+        {
+            if (choice == null) return false;
+            selected.Add(choice);
+            return true;
+        }
+        internal static void Resume(Action action) { ++calls; action(); }
+    }
     static class CacheRoutes
     {
         internal static int ahead, discarded, opens, retries, sync;
@@ -298,6 +310,15 @@ namespace RavenfieldMemory
             Check(activeLoad.MoveNext() && !activeLoad.MoveNext(), "retry failed");
             Restored(input);
             Check(GameManager.starts == 1 && !resuming && loadFailure == null, "native start or error lifetime");
+            Check(JumBridge.calls == 0, "native start replayed via Jello");
+            var skin = new Package("skin.rfc");
+            packages.Remove(skin); // Chosen only in Jello, absent from the native team and mutators.
+            JumBridge.choice = skin;
+            Play();
+            JumBridge.choice = null;
+            Check(activeLoad.MoveNext() && !activeLoad.MoveNext() && skin.Resident &&
+                GameManager.starts == 2 && JumBridge.calls == 1 && !resuming, "Jello selection or delayed continuation lost");
+            Restored(input);
             PreviewRequests();
             Console.WriteLine("PASS catalog hydration, async cache fallback, preview handoff, cancellation and retirement");
         }

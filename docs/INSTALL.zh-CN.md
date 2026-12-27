@@ -1,4 +1,4 @@
-# Ravenfield Memory 0.9.5 安装与回退
+# Ravenfield Memory 0.9.6 安装与回退
 
 ## 安装前必读 / Before you install
 
@@ -18,8 +18,12 @@
 3. 把压缩包解压到含 `ravenfield.exe` 的目录。确认 `BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll` 存在。工坊更新后需要手动重新解压。若要自动启用下方的可选缓存，请在首次生成配置前建好。
 4. 启动游戏，看到 `Indexing new mods` 时，插件正在采集新模组，首次可能要等几分钟。已完成的记录会逐包保存，后续启动时复用。新增、更新或不适合按需加载的模组仍可能需要完整加载。开局出现 `Loading mods` 时请等待进度完成。
 
-**0.9.5 模组兼容性 / Mod compatibility**
+**0.9.6 模组兼容性 / Mod compatibility**
 
+- **[Jello’s Universal Multiskin](https://steamcommunity.com/sharedfiles/filedetails/?id=3678518338)**　修复重启后选肤页头像空白、开局后 AI 没穿上所选皮肤的问题。两个阵营都可选择多款皮肤。<br>
+  Fixes blank portraits after a restart and AI spawning without the selected skins. Each team can use multiple skins.
+- **皮肤缩略图 / Skin thumbnails**　原版选肤页和 Jello 两个阵营的预览分别缓存。首次查看时生成，重启后直接读图。缺图或文件损坏时自动重画。<br>
+  The game’s skin picker and Jello’s two teams each have their own cache. Previews are saved on first view and reused after a restart. Missing or damaged images regenerate automatically.
 - **JVCO 1.1.0**　载具缩略图从缓存读取时也会显示装甲预览按钮。打开预览时加载选中的载具，关闭后允许释放资源。<br>
   Cached thumbnails now show the armor preview button. Opening the hangar loads the selected vehicle and keeps it resident until the preview closes.
 - **HavenM（12 月 25 日版 / Dec 25 build）**　保留脊柱与头部的位置混合。动画骨骼不可用时回退到角色根节点。AI 遇到没有弹体的武器时按非手雷处理。<br>
@@ -27,10 +31,11 @@
 - **RavenM Community EA40**　单机仍可按需加载。进房后完整加载房间模组，内存占用会增加。退房回到菜单后恢复本地目录。已实测单账号私人房建房、开局和退房。客户端模组切换在本机模拟，尚未验证双人同步。<br>
   Single-player keeps on-demand loading. Joining a lobby fully loads its mods and can increase RAM use. Leaving restores the local catalog in the menu. One Steam account tested hosting, playing and leaving a private lobby. Client mod switching was simulated locally. Two-player synchronization remains untested.
 
-## 0.9.3 选择菜单
+## 选择菜单
 
-从 0.9.2 升级时只需替换 DLL，已有目录可继续使用。以下功能随已核验构建的两阶段加载生效。
+从 0.9.5 升级时只需替换 DLL，已有目录可继续使用。以下功能随已核验构建的两阶段加载生效。
 
+- 皮肤预览保存在 `BepInEx/RavenfieldMemory/Catalog/thumbs/v1/skins/` 下。原版、Jello 鹰队和渡鸦队各用一个子目录。升级皮肤包后会重新生成。想手动刷新时，退出游戏再删除这个缩略图目录即可。
 - 载具选择页按可见区域加载预览。符合条件的载具缩略图会保存在 `BepInEx/RavenfieldMemory/Catalog/thumbs/v1/`，下次启动可复用。
 - 快速筛选、搜索或返回打断皮肤预览后，再次显示该格时会继续加载。
 - 皮肤或载具包读取失败时，格子保留真实名称。退出游戏前可在 BepInEx/LogOutput.log 搜索 `Catalog hydrate failed`，查看包名和原因。待工坊下载完成后重新启动游戏。
@@ -38,7 +43,7 @@
 
 ## 后续游戏热修
 
-0.9.5 默认支持旧版 `01e42e23`、Steam 正式版 27380233 的 `49372f45` 以及 Steam 正式版 27595107 的 `e9c0a21d`（均为程序集 MVID 前八位），无需开实验开关。
+0.9.6 默认支持旧版 `01e42e23`、Steam 正式版 27380233 的 `49372f45` 以及 Steam 正式版 27595107 的 `e9c0a21d`（均为程序集 MVID 前八位），无需开实验开关。
 
 后续若游戏推送同一 Unity 版本（`2020.3.49f1`）的小型热修并生成新的 MVID，插件会在启动时自动用 `Mono.Cecil` 核验所有冷字段读写点、关键方法签名与 A* 导航结构；若结构完全一致，会**自动以已核验状态完整启用**并继续复用已有目录与缩略图缓存。
 
@@ -57,7 +62,7 @@
 
 ## 配置与已知限制
 
-修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.5 **新配置**的默认值。
+修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.6 **新配置**的默认值。
 
 | 分组 | 默认设置 | 说明 |
 |---|---|---|

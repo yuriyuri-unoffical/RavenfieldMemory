@@ -1,12 +1,12 @@
-# Reviewing Ravenfield Memory v0.9.5
+# Reviewing Ravenfield Memory v0.9.6
 
-**DLL SHA-256 / 插件校验值** · 283,136 bytes
+**DLL SHA-256 / 插件校验值** · 290,304 bytes
 
 ```text
-88e80366c2ba2f2cc925aae149aaaa00b91c94b2c879f76243bcc0d13b66bfa3
+d85e2190144790daf75bcf977b5eed6cf6669dd08d68ff4837b794742e48fbec
 ```
 
-[Verify-v0.9.5.ps1](Verify-v0.9.5.ps1)
+[Verify-v0.9.6.ps1](Verify-v0.9.6.ps1)
 
 请将解压后 `RavenfieldMemory.dll` 的 SHA-256 与上方校验值对照。压缩包的校验值另列在 `SHA256SUMS.txt` 中。
 
@@ -18,7 +18,7 @@ Extract `RavenfieldMemory-plugin.zip` into a temporary folder. From that folder,
 (Get-FileHash -Algorithm SHA256 -LiteralPath '.\BepInEx\plugins\RavenfieldMemory\RavenfieldMemory.dll').Hash
 ```
 
-Compare the result with the DLL hash above. The ZIP files have separate entries in `SHA256SUMS.txt`. If the DLL hash differs, check the version and download source before installing. You can also use [Verify-v0.9.5.ps1](Verify-v0.9.5.ps1).
+Compare the result with the DLL hash above. The ZIP files have separate entries in `SHA256SUMS.txt`. If the DLL hash differs, check the version and download source before installing. You can also use [Verify-v0.9.6.ps1](Verify-v0.9.6.ps1).
 
 ## Rebuild from the source archive
 
@@ -26,7 +26,7 @@ Extract `RavenfieldMemory-source.zip` and open PowerShell in the extracted `Rave
 
 ```powershell
 .\Build.ps1 -Deterministic -Game '<your Ravenfield directory>'
-.\Verify-v0.9.5.ps1 -Dll '<extracted release DLL>' -RebuiltDll '.\build\deterministic\RavenfieldMemory.dll'
+.\Verify-v0.9.6.ps1 -Dll '<extracted release DLL>' -RebuiltDll '.\build\deterministic\RavenfieldMemory.dll'
 ```
 
 Omit `-RebuiltDll` for a release-only check. Both checks require an exact SHA-256 match without masking the timestamp, module ID or any other bytes. The script reads files as data and never loads the assemblies. The separate legacy compiler used by `Test.ps1` produces a different development DLL.
@@ -36,7 +36,7 @@ Omit `-RebuiltDll` for a release-only check. Both checks require an exact SHA-25
 - [Plugin](src/Plugin.cs) checks the platform and the game and loader versions. [StartupPolicy](src/StartupPolicy.cs) lists the three reviewed `Assembly-CSharp` module IDs (`01e42e23`, `49372f45`, `e9c0a21d`) and two reviewed `AstarPathfindingProject` module IDs (`8934ab06`, `28fc7f0d`). The loader checks plugin IDs and assembly names for RavenM. [RavenMBridge](src/Catalog/RavenMBridge.cs) waits for native content registration before resuming the host callback. RavenM handles matchmaking and the server mod list. [HangarBridge](src/Catalog/HangarBridge.cs) forwards vehicle rows to JVCO. [AnimationFallback](src/AnimationFallback.cs) and [HavenWeaponGuard](src/HavenWeaponGuard.cs) handle missing bones and missing projectile prefabs in HavenM. These change game behavior in memory, including [when mod bundles load](src/Catalog/Catalog.cs). Setting `ObserveOnly = true` and restarting skips patches while allowing diagnostics.
 - On an unseen Unity 2020.3.49f1 build MVID, [CatalogContract](src/Catalog/CatalogContract.cs) and [NavigationContract](src/Retention/NavigationContract.cs) read `Assembly-CSharp.dll` and `AstarPathfindingProject.dll` with BepInEx's `Mono.Cecil` and verify exact structural digests of audited cold-field access sites, loader/preview/event signatures and critical method IL. If all contracts match, the build activates automatically; otherwise it fails closed with a specific notice. `AllowUnverifiedBuild` defaults to `false` and remains an explicit opt-in for limited compatibility mode (with an isolated catalog per unverified MVID) if a future update changes audited layouts.
 - [CatalogStore](src/Catalog/CatalogStore.cs) checks write access with a uniquely named temporary file removed on close, reads local mod files and creates, replaces or removes records under `BepInEx/RavenfieldMemory/Catalog/`. [CacheRoutes](src/CacheRoutes.cs) reads optional bundle copies from the configured cache and maintains verification records under `BepInEx/RavenfieldMemory/CacheIndex/`.
-- [VehicleThumbStore](src/Catalog/VehicleThumbStore.cs) reads and writes 256 × 256 PNG previews under the catalog’s `thumbs/v1/` directory.
+- [VehicleThumbStore](src/Catalog/VehicleThumbStore.cs) reads and writes 256 × 256 PNG previews under the catalog’s `thumbs/v1/` directory. [SkinThumbnails](src/Catalog/SkinThumbnails.cs) uses separate `skins/native`, `skins/jum-eagle` and `skins/jum-raven` folders. [JumBridge](src/Catalog/JumBridge.cs) detects the optional Jello plugin at runtime and reads both team selections when you continue.
 - [Admission](src/Queue/Admission.cs) uses local memory counters before dispatch. The [safe exit button](src/Queue/MemoryWarning.cs) calls `Application.Quit()`. Start the game again manually. Completed catalog records are already on disk.
 - BepInEx manages `BepInEx/config/org.ravenfield.memory.cfg` and normally logs to `BepInEx/LogOutput.log`. Local RAM logging defaults to on. Session CSV output under `BepInEx/RavenfieldMemory/` defaults to off.
 - [Icons.DisplayRequest](src/Icons/Icons.cs) optimizes eligible `file://` icon requests. The fallback passes the game's original input to `UnityWebRequestTexture.GetTexture(raw)`. The separate fixed-drive check applies to deferred loading.

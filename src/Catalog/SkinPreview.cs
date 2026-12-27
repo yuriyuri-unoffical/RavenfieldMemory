@@ -53,7 +53,7 @@ namespace RavenfieldMemory
                 return false;
             }
             var pending = item.GetComponent<SkinPreview>();
-            if (!pending || pending.render == null) return true;
+            if (!pending || pending.render == null) return !SkinThumbnails.TryBind(item);
             if (pending.suspended && ReferenceEquals(pending.entry, item.entryData))
             {
                 pending.suspended = false;

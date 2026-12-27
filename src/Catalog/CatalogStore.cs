@@ -130,6 +130,8 @@ namespace RavenfieldMemory
                 else File.Move(path + ".tmp", path);
                 if (File.Exists(key + ".hot")) File.Delete(key + ".hot");
             }
+            var skins = root.GetComponent<ActorSkinContentMod>();
+            if (skins) SkinThumbnails.Register(key, skins.skins);
             return true;
         }
 

@@ -72,6 +72,10 @@ static class SkinPreviewChecks
 namespace RavenfieldMemory
 {
     // This suite verifies the native launch IL without running a Unity camera.
+    static class SkinThumbnails
+    {
+        internal static bool TryBind(SkinEntryObject row) { return false; }
+    }
     static class VehiclePreview
     {
         internal static void ReserveSkin(SkinEntryObject row, IEnumerator iterator) { }

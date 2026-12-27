@@ -48,6 +48,8 @@ namespace RavenfieldMemory
                 if (StartupPolicy.VerifiedBuild(typeof(ModManager).Module.ModuleVersionId))
                 {
                     SkinPreview.Install(harmony);
+                    SkinThumbnails.Install(logger);
+                    JumBridge.Install(logger);
                     PickerReload.Install(harmony);
                     VehiclePreview.Install(harmony, logger);
                     HangarBridge.Install(logger);
@@ -152,6 +154,7 @@ namespace RavenfieldMemory
                     vehicles.Add(vehicle, new Slot { Owner = registering, Index = i });
             }
             foreach (var skin in record.Skins) skins.Add(skin, registering);
+            SkinThumbnails.Register(registering.Key, record.Skins);
             foreach (var entry in record.Mutators) mutators.Add(entry, registering);
             packages.Add(registering);
             registering.Registered = true;
@@ -221,6 +224,7 @@ namespace RavenfieldMemory
 
         internal static void PreviewTick()
         {
+            JumBridge.Tick();
             if (VehiclePreview.Active) VehiclePreview.Tick();
         }
 
@@ -274,6 +278,8 @@ namespace RavenfieldMemory
 
         static void Clear()
         {
+            JumBridge.Close(null);
+            SkinThumbnails.Clear();
             HangarBridge.Closed();
             CancelLoad();
             VehiclePreview.Clear();
@@ -301,6 +307,8 @@ namespace RavenfieldMemory
 
         internal static void Remove()
         {
+            JumBridge.Shutdown();
+            SkinThumbnails.Shutdown();
             HangarBridge.Shutdown();
             CancelLoad();
             VehiclePreview.Shutdown();

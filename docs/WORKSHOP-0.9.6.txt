@@ -1,0 +1,31 @@
+Ravenfield Memory 0.9.6
+https://github.com/yuriyuri-unoffical/RavenfieldMemory
+
+先看模组目录和缩略图，选好阵容后再加载模型、贴图和音频。
+
+• Jello’s Universal Multiskin　修复重启后选肤页头像空白、开局后 AI 没穿上所选皮肤的问题。两个阵营都可选择多款皮肤。
+• 皮肤缩略图　原版选肤页和 Jello 两个阵营的预览分别缓存。首次查看时生成，重启后直接读图。缺图或文件损坏时自动重画。
+• JVCO 1.1.0　缓存缩略图也有装甲预览按钮。打开预览时加载对应载具，关闭后可释放资源。
+• HavenM 12 月 25 日版　保留角色脊柱和头部的位置混合。缺失动画骨骼时回退到角色根节点。AI 将无弹体武器视为非手雷。
+• RavenM Community EA40　单机保留按需加载。进入房间后完整加载房间模组，内存占用可能增加。退房回到菜单后恢复本地目录。已实测单账号私人房建房、开局和退房。客户端模组切换已在本机模拟，双人同步尚未实测。
+
+适用于 Windows 64 位、Steam 正式版 Ravenfield 和 BepInEx 5。工坊订阅只下载 ZIP，需手动安装。将插件包解压到游戏目录，确认 DLL 位于
+BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll
+
+首次建立目录时内存占用可能接近原版。若游戏提示内存不足，按提示安全退出并重新启动，即可接着采集。卸载时退出游戏并删除插件文件夹。
+
+Browse the catalog and thumbnails first. Models, textures and audio load when you select your lineup.
+
+• Jello’s Universal Multiskin — Fixes blank portraits after a restart and AI spawning without the selected skins. Each team can use multiple skins.
+• Skin thumbnails — The game’s skin picker and Jello’s two teams each have their own cache. Previews are saved on first view and reused after a restart. Missing or damaged images regenerate automatically.
+• JVCO 1.1.0 — Cached thumbnails now show the armor preview button. Opening the hangar loads the vehicle and keeps it resident until the preview closes.
+• HavenM, Dec 25 build — The actor center keeps HavenM’s spine and head blend. Missing animated bones fall back to the actor root. AI treats weapons without a projectile as non-grenades.
+• RavenM Community EA40 — Single-player keeps on-demand loading. Joining a lobby fully loads its mods and can increase RAM use. Leaving restores the local catalog in the menu. One Steam account tested hosting, playing and leaving a private lobby. Client mod switching was simulated locally. Two-player synchronization remains untested.
+
+Requires Windows x64, the stable Steam build of Ravenfield and BepInEx 5. Subscribing only downloads the ZIP. Extract the plugin package into your game folder and check that the DLL is at
+BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll
+
+Building the catalog can use about as much RAM as the unmodified game. If a low-memory prompt appears, quit safely and restart to resume. To uninstall, exit the game and remove the plugin folder.
+
+PolyForm Noncommercial 1.0.0
+https://github.com/yuriyuri-unoffical/RavenfieldMemory/blob/main/LICENSE

@@ -71,6 +71,7 @@ namespace RavenfieldMemory
                 selected.Add(OwnerOf(team.skin));
             }
             foreach (var entry in game.activeMutators) selected.Add(OwnerOf(entry));
+            bool fromJello = JumBridge.IncludeSelection(selected);
             selected.Remove(null);
             VehiclePreview.AdoptForLoad(selected);
             SelectPackages(selected);
@@ -85,12 +86,13 @@ namespace RavenfieldMemory
                 log.LogInfo("Catalog start hydrated=0 resident=" + loaded + " ms=" + timer.ElapsedMilliseconds);
                 return true;
             }
-            activeLoad = LoadLevel(map, options, selected, timer);
+            activeLoad = LoadLevel(map, options, selected, timer, fromJello);
             host.StartCoroutine(activeLoad);
             return false;
         }
 
-        static IEnumerator LoadLevel(MapEntryData map, GameModeParameters options, HashSet<Package> selected, Stopwatch timer)
+        static IEnumerator LoadLevel(MapEntryData map, GameModeParameters options, HashSet<Package> selected,
+            Stopwatch timer, bool fromJello)
         {
             var priority = Application.backgroundLoadingPriority;
             int uploadTime = QualitySettings.asyncUploadTimeSlice;
@@ -179,7 +181,11 @@ namespace RavenfieldMemory
                 " mainMs=" + work * 1000 / Stopwatch.Frequency + " meshesReleased=" + meshesReleased);
             log.LogInfo(CacheRoutes.Summary());
             resuming = true;
-            try { GameManager.StartLevel(map, options); }
+            try
+            {
+                if (fromJello) JumBridge.Resume(delegate { GameManager.StartLevel(map, options); });
+                else GameManager.StartLevel(map, options);
+            }
             catch { CacheRoutes.ClearAhead(true); throw; }
             finally { resuming = false; }
         }

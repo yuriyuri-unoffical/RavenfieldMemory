@@ -288,6 +288,12 @@ namespace RavenfieldMemory
         internal static bool Skin(object entry) { return true; }
     }
     static class SkinPreview { internal static bool Begin(SkinEntryObject row) { return true; } }
+    static class SkinThumbnails
+    {
+        internal static Texture2D saved;
+        internal static string PathFor(object skin, int team) { return skin != null && team == -1 ? "native" : null; }
+        internal static void Save(string path, Texture2D image) { if (path == "native") saved = image; }
+    }
     static class CatalogStore { internal static string ThumbnailFolder; }
     static class HangarBridge
     {
@@ -483,12 +489,33 @@ static class VehiclePreviewRuntimeChecks
         Hook("Disabled", picker);
     }
 
+    static void SkinCopies()
+    {
+        var host = GamePreview.instance;
+        var row = new SkinEntryObject();
+        row.CastedEntry.skin = new object();
+        var target = row.CastedEntry.texture = new Texture2D(512, 512, TextureFormat.ARGB32, false);
+        foreach (bool copied in new[] { false, true })
+        {
+            var job = new GamePreview.Iterator();
+            VehiclePreview.ReserveSkin(row, job);
+            Hook("StartRender", host, job, host.vehiclePreviewCamera, target);
+            Frame();
+            Check(!SkinThumbnails.saved, "skin thumbnail saved before camera copy");
+            if (copied) Hook("PixelsCopied", job);
+            Hook("RenderDone", job, false);
+            Frame();
+            Check(SkinThumbnails.saved == (copied ? target : null), "missing or failed camera copy was cached");
+        }
+    }
+
     static void Main()
     {
         string folder = Path.Combine(Path.GetDirectoryName(typeof(VehiclePreviewRuntimeChecks).Assembly.Location),
             "vehicle-preview-" + Guid.NewGuid().ToString("N"));
         CatalogStore.ThumbnailFolder = folder;
         VehiclePreview.Install(new HarmonyLib.Harmony(), new BepInEx.Logging.ManualLogSource());
+        SkinCopies();
         CatalogPreview.SetPressure(512, 2048, 512);
         OpenPicker();
         try

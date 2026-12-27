@@ -15,7 +15,9 @@ namespace RavenfieldMemory
         internal static void Install(Harmony harmony)
         {
             harmony.Patch(AccessTools.DeclaredMethod(typeof(GameManager), "StartLevel"),
-                prefix: new HarmonyMethod(typeof(CatalogAccess), "StartLevel") { priority = Priority.First });
+                prefix: new HarmonyMethod(typeof(CatalogAccess), "StartLevel") {
+                    priority = Priority.First, after = new[] { JumBridge.Id }
+                });
             CatalogPreview.Install(harmony);
             Prefix(harmony, typeof(ModManager), "SpawnAllEnabledMutatorPrefabs", "Mutators");
             Prefix(harmony, typeof(ActorManager), "SetGlobalTeamSkin", "TeamSkin");
@@ -86,9 +88,10 @@ namespace RavenfieldMemory
                 prefix: new HarmonyMethod(typeof(CatalogAccess), prefix));
         }
 
-        static bool StartLevel(MapEntryData __0, GameModeParameters __1)
+        static bool StartLevel(MapEntryData __0, GameModeParameters __1, bool __runOriginal)
         {
-            return Catalog.StartLevel(__0, __1);
+            // Jello consumes the first call to show its picker. Wait for Continue.
+            return __runOriginal && Catalog.StartLevel(__0, __1);
         }
 
         static bool Mutators()

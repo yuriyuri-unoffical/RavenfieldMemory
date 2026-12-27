@@ -30,6 +30,15 @@ static class VehicleThumbStoreChecks
         string folder = Path.Combine(temp, "trial", "thumbs", "v1");
         string key = Path.Combine(temp, "trial", "v2", "abcdef-1234");
         string path = VehicleThumbStore.PathFor(folder, key, 14);
+        var views = new[] {
+            path, VehicleThumbStore.SkinPath(folder, key, 14, -1),
+            VehicleThumbStore.SkinPath(folder, key, 14, 0), VehicleThumbStore.SkinPath(folder, key, 14, 1),
+            VehicleThumbStore.SkinPath(folder, key, 15, 1), VehicleThumbStore.SkinPath(folder, key + "a", 14, 1)
+        };
+        Check(views.Distinct(StringComparer.OrdinalIgnoreCase).Count() == views.Length &&
+            views.All(x => x != null && x.StartsWith(folder)) && VehicleThumbStore.SkinPath(folder, key, 0, 2) == null &&
+            VehicleThumbStore.SkinPath(folder, null, 0, 0) == null && VehicleThumbStore.SkinPath(folder, key, -1, 0) == null,
+            "skin cache collisions between renderers, teams, indices, RFC revisions or vehicles");
         Check(path == Path.Combine(folder, "abcdef-1234_14.png") &&
             path != VehicleThumbStore.PathFor(folder, key + "1", 14), "cache identity or RFC update");
         var original = Png(VehicleThumbStore.Size, Color.Red);
@@ -57,7 +66,7 @@ static class VehicleThumbStoreChecks
             Check(VehicleThumbStore.Read(path) == null, "oversize PNG read");
             Check(Directory.GetFiles(temp, "*", SearchOption.AllDirectories).SequenceEqual(new[] { path }),
                 "failed write left a temporary or hot file");
-            Console.WriteLine("PASS vehicle thumbnail key, atomic replacement, read-only behavior, CRC and size validation");
+            Console.WriteLine("PASS vehicle and skin thumbnail keys, atomic replacement, read-only behavior, CRC and size validation");
         }
         finally { if (Directory.Exists(temp)) Directory.Delete(temp, true); }
     }

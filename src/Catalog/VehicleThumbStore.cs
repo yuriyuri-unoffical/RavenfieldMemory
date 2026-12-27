@@ -22,6 +22,15 @@ namespace RavenfieldMemory
                 uniqueId.ToString(CultureInfo.InvariantCulture) + ".png");
         }
 
+        // The native two-soldier preview and the two Jello team portraits have
+        // different cameras and colors, even for the very same skin.
+        internal static string SkinPath(string folder, string key, int index, int team)
+        {
+            if (index < 0 || team < -1 || team > 1 || string.IsNullOrEmpty(key)) return null;
+            string view = team == -1 ? "native" : team == 0 ? "jum-eagle" : "jum-raven";
+            return PathFor(Path.Combine(folder, "skins", view), key, index);
+        }
+
         internal static bool TakeWarning() { return Interlocked.Exchange(ref warning, 0) == 1; }
 
         internal static Task<byte[]> BeginRead(string path)

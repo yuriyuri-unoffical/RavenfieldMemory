@@ -38,6 +38,9 @@ namespace RavenfieldMemory
         static IEnumerator cameraJob, waitingSkinRender;
         static GamePreview cameraHost;
         static Texture2D cameraDestination;
+        static string cameraSkinPath;
+        static string finishedSkinPath;
+        static Texture2D finishedSkin;
         static bool copiedPixels, warned, copyBatch;
         static int readyFrame = -1;
         static long lastTick, reportAt, renderAt;
@@ -568,6 +571,7 @@ namespace RavenfieldMemory
             if (cameraJob != null || (waitingSkin && waitingSkinTexture != destination)) return null;
             if (waitingSkin)
             {
+                cameraSkinPath = SkinThumbnails.PathFor(waitingSkin.CastedEntry.skin, -1);
                 cameraSkinPackage = waitingSkinPackage;
                 ReleaseSkin(waitingSkinRender);
             }
@@ -607,6 +611,14 @@ namespace RavenfieldMemory
                     rendering = null;
                 }
             }
+            // The picker can assign the sprite before RenderCoroutine copies
+            // the pixels. Only the camera completion knows if a render succeeded.
+            if (success && cameraSkinPath != null)
+            {
+                finishedSkinPath = cameraSkinPath;
+                finishedSkin = cameraDestination;
+            }
+            cameraSkinPath = null;
             cameraHost = null;
             cameraJob = null;
             cameraDestination = null;
@@ -846,6 +858,12 @@ namespace RavenfieldMemory
 
         internal static void Tick()
         {
+            if (finishedSkinPath != null)
+            {
+                SkinThumbnails.Save(finishedSkinPath, finishedSkin);
+                finishedSkinPath = null;
+                finishedSkin = null;
+            }
             if (cameraJob != null && (!cameraHost || !cameraHost.gameObject.activeInHierarchy)) EndRender(false);
             bool menu = !Catalog.Loading && ModManager.instance && ModManager.instance.contentHasFinishedLoading &&
                 GameManager.instance && GameManager.IsInMainMenu();
@@ -927,12 +945,14 @@ namespace RavenfieldMemory
         {
             if (warned) return;
             warned = true;
-            log.LogWarning("Vehicle thumbnail cache unavailable for one or more images.");
+            log.LogWarning("Thumbnail cache unavailable for one or more images.");
         }
 
         internal static void Clear()
         {
             if (!Active) return;
+            cameraSkinPath = finishedSkinPath = null;
+            finishedSkin = null;
             if (current != null)
             {
                 ClearRows(current);
