@@ -22,6 +22,7 @@ try{
     Invoke-LocalCheck RavenMBridgeChecks @('src\Catalog\RavenMBridge.cs')
     Invoke-LocalCheck MemoryPauseChecks @('src\Queue\LoadPressure.cs')
     Invoke-LocalCheck CatalogLoadingChecks @('src\Catalog\CatalogLoading.cs')
+    Invoke-LocalCheck ClassCreatorPoolChecks @('src\Catalog\ClassCreatorPools.cs')
     Invoke-LocalCheck VehicleThumbStoreChecks @('src\Catalog\VehicleThumbStore.cs') @('/reference:System.Drawing.dll')
     Invoke-LocalCheck VehiclePreviewRuntimeChecks @('src\Catalog\VehiclePreview.cs','src\Catalog\VehicleThumbStore.cs',
         'src\Catalog\CatalogPreview.cs','src\Queue\LoadPressure.cs','src\ILMatch.cs') @('/reference:System.Drawing.dll')

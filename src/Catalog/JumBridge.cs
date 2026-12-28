@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using System.Threading.Tasks;
 using BepInEx.Bootstrap;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -23,24 +22,9 @@ namespace RavenfieldMemory
         static FieldInfo passthrough;
         static MethodInfo portrait;
 
-        sealed class Job
-        {
-            internal ActorSkin Skin;
-            internal RawImage Image;
-            internal int Team;
-            internal string Path;
-            internal Package Owner;
-            internal Task<byte[]> Read;
-        }
-
-        static readonly Queue<Job> pending = new Queue<Job>();
-        static readonly Queue<Job> reading = new Queue<Job>();
-        static readonly Queue<Queue<Job>> missing = new Queue<Queue<Job>>();
-        static readonly Dictionary<Package, Queue<Job>> groups = new Dictionary<Package, Queue<Job>>();
+        static readonly PortraitQueue portraits = new PortraitQueue();
         static readonly List<Texture2D> textures = new List<Texture2D>();
-        static bool drawing, active, warned;
-        static Package loading;
-        static int hits, renders;
+        static bool drawing, warned;
 
         internal static void Install(ManualLogSource logger)
         {
@@ -77,99 +61,38 @@ namespace RavenfieldMemory
             if (drawing || !__0 || __2 < 0 || __2 > 1 || !isOpen()) return true;
             var path = SkinThumbnails.PathFor(__1, __2);
             if (path == null) return true;
-            active = true;
-            pending.Enqueue(new Job { Image = __0, Skin = __1, Team = __2, Path = path, Owner = Catalog.OwnerOf(__1) });
+            portraits.Add(__0, __1, __2, path);
             return false;
         }
 
-        static void Miss(Job job)
+        static bool Bind(PortraitQueue.Job job, byte[] data)
         {
-            Queue<Job> group;
-            if (job.Owner == null || !groups.TryGetValue(job.Owner, out group))
-            {
-                group = new Queue<Job>();
-                if (job.Owner != null) groups.Add(job.Owner, group);
-                missing.Enqueue(group);
-            }
-            group.Enqueue(job);
+            var texture = SkinThumbnails.Decode(data);
+            if (!texture) return false;
+            textures.Add(texture);
+            var image = (RawImage)job.Target;
+            image.texture = texture;
+            image.color = Color.white;
+            return true;
         }
 
-        static void ReadImages()
+        static Texture Draw(PortraitQueue.Job job)
         {
-            while (reading.Count < 4 && pending.Count > 0)
-            {
-                var next = pending.Dequeue();
-                if (!next.Image) continue;
-                next.Read = VehicleThumbStore.BeginRead(next.Path);
-                reading.Enqueue(next);
-            }
-            while (reading.Count > 0 && reading.Peek().Read.IsCompleted)
-            {
-                var job = reading.Dequeue();
-                if (!job.Image) continue;
-                var texture = job.Read.IsFaulted ? null : SkinThumbnails.Decode(job.Read.Result);
-                job.Read = null;
-                if (!texture) { Miss(job); continue; }
-                textures.Add(texture);
-                job.Image.texture = texture;
-                job.Image.color = Color.white;
-                ++hits;
-            }
-        }
-
-        // A cold miss needs the bundle, but only until its portraits are drawn.
-        // Use the same asynchronous requests and headroom limits as vehicles.
-        static void RenderOne()
-        {
-            if (missing.Count == 0) return;
-            var group = missing.Peek();
-            var job = group.Peek();
-            var owner = job.Owner;
-            if (!job.Image && loading != null) loading.AbandonPreview();
-            if (job.Image && owner != null && !owner.Resident && !owner.Unavailable)
-            {
-                if (loading == null)
-                {
-                    // Don't let a large pack block every smaller portrait.
-                    if (owner.InFlight || !CatalogPreview.Admit(owner))
-                    {
-                        missing.Enqueue(missing.Dequeue());
-                        return;
-                    }
-                    loading = owner;
-                }
-                owner.Request();
-                if (!owner.Poll()) return;
-            }
-            loading = null;
-            group.Dequeue();
-            if (group.Count == 0)
-            {
-                missing.Dequeue();
-                if (owner != null) groups.Remove(owner);
-            }
-            if (!job.Image || (owner != null && !owner.Resident)) return;
-            CatalogPreview.TouchPackage(owner);
-            CatalogPreview.Hold(owner);
-            var old = job.Image.texture;
+            var image = (RawImage)job.Target;
+            var old = image.texture;
             drawing = true;
-            try { portrait.Invoke(null, new object[] { job.Image, job.Skin, job.Team }); }
+            try { portrait.Invoke(null, new object[] { image, job.Skin, job.Team }); }
             finally { drawing = false; }
-            if (job.Image && job.Image.texture && job.Image.texture != old)
-            {
-                ++renders;
-                SkinThumbnails.Save(job.Path, job.Image.texture);
-            }
+            return image && image.texture != old ? image.texture : null;
         }
 
         internal static void Tick()
         {
-            if (!active) return;
+            if (!portraits.Active) return;
             try
             {
                 if (!isOpen() || Catalog.Loading) { Close(null); return; }
-                ReadImages();
-                RenderOne();
+                portraits.Tick(Bind, Draw);
             }
             catch (Exception ex)
             {
@@ -180,18 +103,11 @@ namespace RavenfieldMemory
 
         internal static void Close(HashSet<Package> keep)
         {
-            if (!active) return;
-            active = false;
-            if (loading != null && (keep == null || !keep.Contains(loading))) loading.AbandonPreview();
-            loading = null;
+            if (!portraits.Active) return;
             foreach (var texture in textures) if (texture) UnityEngine.Object.Destroy(texture);
             textures.Clear();
-            pending.Clear();
-            reading.Clear();
-            missing.Clear();
-            groups.Clear();
-            log.LogInfo("Jello portraits cached=" + hits + " rendered=" + renders);
-            hits = renders = 0;
+            log.LogInfo("Jello portraits cached=" + portraits.Hits + " rendered=" + portraits.Renders);
+            portraits.Clear(keep);
         }
 
         internal static bool IncludeSelection(HashSet<Package> packages)

@@ -72,6 +72,7 @@ namespace RavenfieldMemory
             }
             foreach (var entry in game.activeMutators) selected.Add(OwnerOf(entry));
             bool fromJello = JumBridge.IncludeSelection(selected);
+            ClassCreatorBridge.IncludeSelection(selected);
             selected.Remove(null);
             VehiclePreview.AdoptForLoad(selected);
             SelectPackages(selected);

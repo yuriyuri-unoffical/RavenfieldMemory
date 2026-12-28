@@ -68,6 +68,15 @@ Run an unchanged A → B → A sequence in separate processes with identical loa
 
 Test the permissions to retire a graph independently. Reject unknown build IDs, active workers, replacement arrays, an unconfirmed update thread, another active graph and retained links. Exercise a return lasting less than five seconds before the next round and a long stable return. Record any missed captures. Count actual map hits separately from prefetched jobs. Include changing the selected map, cancellation, file patching and corruption.
 
+## Jello Class Creator
+
+Use an isolated game copy with two modded rifles, a sidearm, gear and at least four distinct skin packages. Record the original Class Creator behavior with Memory absent. Leave the default two-stage loader on for the following checks.
+
+1. Start once to build the catalog. Open all four skin pickers. Check the textures bound to the cards, both team colors and the weapon thumbnails and categories. Save and reload a class per team. Confirm that the preview actors wear the selected meshes and hold the expected weapons.
+2. Restart the process and repeat with cached images. Before opening a 3D preview, verify that reading all portraits leaves the models unloaded. Remove one cached portrait from the test copy and verify a single redraw.
+3. Set distinct infantry, driver, gunner and pilot skins. With loadout restrictions off, remove the test weapons from the native team selection. Launch directly with the class configuration, skipping the editor. Compare the actual meshes on live actors with their current role, inspect the equipped weapon entries, and enter each seat type on each team.
+4. Turn class application off and confirm no class-only packages load. Re-enable classes with loadout restrictions on. Only team-enabled weapons should be available. Also check Universal Multiskin with the same team selections and confirm a single match start.
+
 ## Build and packaging
 
 `.\Build.ps1 -Game <directory>` outputs build/RavenfieldMemory.dll. Run `.\Pack.ps1` after final tests. It creates two archives from a whitelist, rereads each entry and records SHA-256 hashes. The binary archive contains one DLL. The source archive contains no binaries or game data. Unpack the source into an empty directory and repeat the test and build commands. The legacy compiler may assign different module IDs to successive builds, so match a published binary against its supplied digest. Check NOTICE.md before publishing.

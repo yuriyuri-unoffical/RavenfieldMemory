@@ -119,7 +119,7 @@ namespace RavenfieldMemory
         }
 
         // Slot parents outlive their cloned meshes and can switch back to a vanilla entry.
-        static void Show(Transform parent, object entry)
+        internal static void Show(Transform parent, object entry)
         {
             var package = Touch(entry);
             Package old;

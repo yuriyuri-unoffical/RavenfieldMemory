@@ -1,4 +1,4 @@
-# Ravenfield Memory 0.9.6 安装与回退
+# Ravenfield Memory 0.9.7 安装与回退
 
 ## 安装前必读 / Before you install
 
@@ -18,7 +18,10 @@
 3. 把压缩包解压到含 `ravenfield.exe` 的目录。确认 `BepInEx/plugins/RavenfieldMemory/RavenfieldMemory.dll` 存在。工坊更新后需要手动重新解压。若要自动启用下方的可选缓存，请在首次生成配置前建好。
 4. 启动游戏，看到 `Indexing new mods` 时，插件正在采集新模组，首次可能要等几分钟。已完成的记录会逐包保存，后续启动时复用。新增、更新或不适合按需加载的模组仍可能需要完整加载。开局出现 `Loading mods` 时请等待进度完成。
 
-**0.9.6 模组兼容性 / Mod compatibility**
+**0.9.7 模组兼容性 / Mod compatibility**
+
+- **Jello’s Class Creator**　修复重启游戏后职业选肤页头像空白、角色和武器预览缺失，以及开局未应用职业皮肤和装备的问题。两队的步兵、驾驶员、炮手和飞行员都可以使用各自的皮肤池。单机实测中，重启后两队的 24 张头像全部从缓存读取。即使跳过编辑器直接开局，16 名 AI 的模型、装备和生命值也都符合职业配置。<br>
+  Fixed blank portraits after restarting Ravenfield, missing character and weapon previews, and classes spawning without their selected skins or equipment. Both teams can use separate skin pools for infantry, drivers, gunners and pilots. In single-player testing, all 24 team portraits loaded from cache after a restart. Even when we skipped the editor and started a match directly, all 16 bots had the correct models, equipment and health.
 
 - **[Jello’s Universal Multiskin](https://steamcommunity.com/sharedfiles/filedetails/?id=3678518338)**　修复重启后选肤页头像空白、开局后 AI 没穿上所选皮肤的问题。两个阵营都可选择多款皮肤。<br>
   Fixes blank portraits after a restart and AI spawning without the selected skins. Each team can use multiple skins.
@@ -28,8 +31,8 @@
   Cached thumbnails now show the armor preview button. Opening the hangar loads the selected vehicle and keeps it resident until the preview closes.
 - **HavenM（12 月 25 日版 / Dec 25 build）**　保留脊柱与头部的位置混合。动画骨骼不可用时回退到角色根节点。AI 遇到没有弹体的武器时按非手雷处理。<br>
   The actor center keeps HavenM’s spine and head blend. Unavailable animated bones fall back to the actor root. AI treats weapons without a projectile as non-grenades.
-- **RavenM Community EA40**　单机仍可按需加载。进房后完整加载房间模组，内存占用会增加。退房回到菜单后恢复本地目录。已实测单账号私人房建房、开局和退房。客户端模组切换在本机模拟，尚未验证双人同步。<br>
-  Single-player keeps on-demand loading. Joining a lobby fully loads its mods and can increase RAM use. Leaving restores the local catalog in the menu. One Steam account tested hosting, playing and leaving a private lobby. Client mod switching was simulated locally. Two-player synchronization remains untested.
+- **RavenM Community EA40**　单机按需加载。进房后完整加载房间模组，内存占用可能增加。退房回到菜单后恢复按需加载。0.9.7 仅邀请私人房实测中，房主和 11 名 AI 的皮肤、主副武器和生命值均符合职业配置。客户端切换模组清单已在本机模拟，双人同步尚未实测。<br>
+  Single-player loads assets on demand. Joining a lobby loads its mods in full and may use more RAM. Leaving restores on-demand loading in the menu. In an invite-only lobby on 0.9.7, the host and 11 bots had the correct skins, primary weapons, sidearms and health. Client mod switching was simulated locally. Two-player sync remains untested.
 
 ## 选择菜单
 
@@ -43,7 +46,7 @@
 
 ## 后续游戏热修
 
-0.9.6 默认支持旧版 `01e42e23`、Steam 正式版 27380233 的 `49372f45` 以及 Steam 正式版 27595107 的 `e9c0a21d`（均为程序集 MVID 前八位），无需开实验开关。
+0.9.7 默认支持旧版 `01e42e23`、Steam 正式版 27380233 的 `49372f45` 以及 Steam 正式版 27595107 的 `e9c0a21d`（均为程序集 MVID 前八位），无需开实验开关。
 
 后续若游戏推送同一 Unity 版本（`2020.3.49f1`）的小型热修并生成新的 MVID，插件会在启动时自动用 `Mono.Cecil` 核验所有冷字段读写点、关键方法签名与 A* 导航结构；若结构完全一致，会**自动以已核验状态完整启用**并继续复用已有目录与缩略图缓存。
 
@@ -62,7 +65,7 @@
 
 ## 配置与已知限制
 
-修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.6 **新配置**的默认值。
+修改配置前先退出游戏，编辑 `BepInEx/config/org.ravenfield.memory.cfg` 后重新启动。升级会保留以前的设置。以下为 0.9.7 **新配置**的默认值。
 
 | 分组 | 默认设置 | 说明 |
 |---|---|---|

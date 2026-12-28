@@ -50,6 +50,7 @@ namespace RavenfieldMemory
                     SkinPreview.Install(harmony);
                     SkinThumbnails.Install(logger);
                     JumBridge.Install(logger);
+                    ClassCreatorBridge.Install(logger);
                     PickerReload.Install(harmony);
                     VehiclePreview.Install(harmony, logger);
                     HangarBridge.Install(logger);
@@ -225,14 +226,19 @@ namespace RavenfieldMemory
         internal static void PreviewTick()
         {
             JumBridge.Tick();
+            ClassCreatorBridge.Tick();
             if (VehiclePreview.Active) VehiclePreview.Tick();
+        }
+
+        internal static string[] AutomaticTags(Entry e)
+        {
+            Slot slot;
+            return weapons.TryGetValue(e, out slot) ? slot.Owner.Record.AutomaticTags[slot.Index] : null;
         }
 
         internal static bool TryAssignTags(Entry e)
         {
-            Slot slot;
-            if (!weapons.TryGetValue(e, out slot)) return false;
-            var tags = slot.Owner.Record.AutomaticTags[slot.Index];
+            var tags = AutomaticTags(e);
             if (tags == null) return false;
             e.tags = (string[])tags.Clone();
             return true;
@@ -279,6 +285,7 @@ namespace RavenfieldMemory
         static void Clear()
         {
             JumBridge.Close(null);
+            ClassCreatorBridge.Close();
             SkinThumbnails.Clear();
             HangarBridge.Closed();
             CancelLoad();
@@ -308,6 +315,7 @@ namespace RavenfieldMemory
         internal static void Remove()
         {
             JumBridge.Shutdown();
+            ClassCreatorBridge.Shutdown();
             SkinThumbnails.Shutdown();
             HangarBridge.Shutdown();
             CancelLoad();

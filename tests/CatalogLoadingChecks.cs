@@ -131,6 +131,14 @@ namespace RavenfieldMemory
         internal static int starts;
         internal static void StartLevel(MapEntryData map, GameModeParameters options) { ++starts; }
     }
+    static class ClassCreatorBridge
+    {
+        internal static Catalog.Package choice;
+        internal static void IncludeSelection(HashSet<Catalog.Package> selected)
+        {
+            if (choice != null) selected.Add(choice);
+        }
+    }
     static class JumBridge
     {
         internal static Catalog.Package choice;
@@ -318,6 +326,14 @@ namespace RavenfieldMemory
             JumBridge.choice = null;
             Check(activeLoad.MoveNext() && !activeLoad.MoveNext() && skin.Resident &&
                 GameManager.starts == 2 && JumBridge.calls == 1 && !resuming, "Jello selection or delayed continuation lost");
+            Restored(input);
+            var pilot = new Package("pilot.rfc");
+            packages.Remove(pilot);
+            ClassCreatorBridge.choice = pilot;
+            Play();
+            ClassCreatorBridge.choice = null;
+            Check(activeLoad.MoveNext() && !activeLoad.MoveNext() && pilot.Resident &&
+                GameManager.starts == 3 && JumBridge.calls == 1 && !resuming, "Class Creator selection lost or JUM replayed");
             Restored(input);
             PreviewRequests();
             Console.WriteLine("PASS catalog hydration, async cache fallback, preview handoff, cancellation and retirement");
