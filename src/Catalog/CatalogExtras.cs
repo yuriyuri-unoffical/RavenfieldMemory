@@ -29,8 +29,7 @@ namespace RavenfieldMemory
                 writer.Write(skins.skins.Count);
                 foreach (var skin in skins.skins)
                 {
-                    if (skin == null || skin.sourceMod != mod || skin.characterSkin == null ||
-                        !skin.characterSkin.mesh || !ModManager.instance.actorSkins.Contains(skin))
+                    if (!CatalogAccess.HasBody(skin) || skin.sourceMod != mod || !ModManager.instance.actorSkins.Contains(skin))
                         throw new InvalidDataException("Incomplete skin registration");
                     writer.Write(skin.name);
                     writer.Write((int)skin.rigSettings.version);
@@ -121,6 +120,7 @@ namespace RavenfieldMemory
             {
                 var source = skins.skins[i];
                 var skin = Skins[i];
+                if (!CatalogAccess.HasBody(source)) throw new InvalidDataException("Incomplete skin body");
                 if (source.name != skin.name || source.rigSettings.version != skin.rigSettings.version)
                     throw new InvalidDataException("Skin changed");
                 skin.characterSkin = source.characterSkin;

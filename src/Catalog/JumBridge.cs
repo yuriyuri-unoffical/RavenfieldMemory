@@ -78,6 +78,7 @@ namespace RavenfieldMemory
 
         static Texture Draw(PortraitQueue.Job job)
         {
+            if (!CatalogAccess.HasBody(job.Skin)) return null;
             var image = (RawImage)job.Target;
             var old = image.texture;
             drawing = true;

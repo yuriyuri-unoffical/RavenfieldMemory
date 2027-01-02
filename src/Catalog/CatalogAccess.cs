@@ -102,7 +102,16 @@ namespace RavenfieldMemory
             return true;
         }
 
-        internal static bool Skin(ActorSkin skin) { return skin == null || skin.characterSkin != null || Catalog.EnsureHydrated(skin); }
+        // A scene change can turn a cold null field into an empty inline MeshSkin.
+        // Only the catalog knows whether the owning bundle is loaded.
+        internal static bool Skin(ActorSkin skin) { return skin == null || Catalog.EnsureHydrated(skin); }
+
+        internal static bool HasBody(ActorSkin skin)
+        {
+            var body = skin == null ? null : skin.characterSkin;
+            return body != null && body.mesh && body.materials != null;
+        }
+
         static bool TeamSkin(ActorSkin __1) { return Skin(__1); }
         static bool CloneSkin(ActorSkin __instance) { return Skin(__instance); }
         static bool SkinProxy(Lua.Proxy.ActorSkinProxy __instance) { return Skin(__instance._value); }

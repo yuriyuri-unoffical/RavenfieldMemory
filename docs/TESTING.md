@@ -10,6 +10,14 @@ The default plugin runs with the installed game and loader. Developer checks are
 
 With no game directory configured, the first command checks memory counters, file URL handling, synthetic GIFs and simulated reloads. Providing the installed game path adds a DLL build and tests against the real dispatcher IL. The optional scan reads bundle headers under a directory you supply. It reports aggregate counts and estimated decompressed bytes. A readable table does not validate the rest of a file. Do not include reparse points or unrelated directories in the scan.
 
+## Instant Action after a match
+
+1. Use two configurations with different skins on both teams, a different primary weapon and a different jeep. Let the first launch build the catalog, then restart and check that the skins are listed as cold in the log.
+2. Start a match with the first lineup. At the loadout screen, return to the menu and wait for the catalog menu summary.
+3. Load the second configuration. Check both teams, the weapon and the jeep. Change only the second team’s skin, switch back to the first lineup and then choose another previously unused skin.
+4. Open the skin picker with uncached portraits. Check that every row gets an image and that Player.log contains no ApplyOverrideMeshSkin exceptions. Restart and check the cached portraits too.
+5. Repeat with both Smart and Always. Record the actual release reason, since Smart can also release assets under memory pressure.
+
 ## Cache and catalog checks
 
 Use the [offline tool environment](M1.zh-CN.md) and run from the extracted source root.

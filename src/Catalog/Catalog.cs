@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Entry = WeaponManager.WeaponEntry;
 
 namespace RavenfieldMemory
@@ -71,6 +72,7 @@ namespace RavenfieldMemory
                 harmony.Patch(AccessTools.Method(typeof(ModManager), "ClearLoadedContentBundles"),
                     prefix: new HarmonyMethod(typeof(Catalog), "Clear"));
                 CacheRoutes.SkipPrefetch = CatalogStore.Hit;
+                SceneManager.sceneUnloaded += ClearColdSkinShells;
                 log.LogInfo("Catalog enabled policy=" + policy + " releaseStaticMeshes=" + meshes);
             }
             catch (Exception ex)
@@ -270,7 +272,34 @@ namespace RavenfieldMemory
         internal static bool EnsureHydrated(ActorSkin skin)
         {
             var owner = OwnerOf(skin);
-            return owner == null || owner.Hydrate();
+            if (owner == null) return true;
+            // Fail unbinds the entire package. A later scene can fill its fields again.
+            if (owner.Unavailable)
+            {
+                ClearShells(skin);
+                return false;
+            }
+            return owner.Hydrate() && CatalogAccess.HasBody(skin);
+        }
+
+        // Some consumers read the public fields directly. Restore only the empty
+        // inline objects on cold entries, keeping the registered list and skins intact.
+        static void ClearColdSkinShells(Scene scene)
+        {
+            foreach (var pair in skins)
+                if (!pair.Value.Resident && !pair.Value.InFlight) ClearShells(pair.Key);
+        }
+
+        static void ClearShells(ActorSkin skin)
+        {
+            if (EmptyPart(skin.characterSkin)) skin.characterSkin = null;
+            if (EmptyPart(skin.armSkin)) skin.armSkin = null;
+            if (EmptyPart(skin.kickLegSkin)) skin.kickLegSkin = null;
+        }
+
+        static bool EmptyPart(ActorSkin.MeshSkin part)
+        {
+            return part != null && ReferenceEquals(part.mesh, null) && part.materials == null && part.teamMaterial == 0;
         }
 
         internal static bool EnsureHydrated(MutatorEntryData entry)
@@ -314,6 +343,7 @@ namespace RavenfieldMemory
 
         internal static void Remove()
         {
+            SceneManager.sceneUnloaded -= ClearColdSkinShells;
             JumBridge.Shutdown();
             ClassCreatorBridge.Shutdown();
             SkinThumbnails.Shutdown();

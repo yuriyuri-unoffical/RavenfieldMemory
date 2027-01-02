@@ -111,7 +111,7 @@ namespace RavenfieldMemory
 
         static Texture Draw(PortraitQueue.Job job)
         {
-            if (!RuntimePortraitGenerator.instance || job.Skin.characterSkin == null || !job.Skin.characterSkin.mesh)
+            if (!RuntimePortraitGenerator.instance || !CatalogAccess.HasBody(job.Skin))
                 return null;
             var texture = (Texture2D)job.Target;
             // Match the format and mip chain used by RuntimePortraitGenerator.
@@ -135,9 +135,12 @@ namespace RavenfieldMemory
 
         // Studio clones can remain visible longer than the preview eviction
         // timeout. Track the displayed objects, not every candidate in a pool.
-        static void PreviewSkin(Actor __0, ActorSkin __1)
+        static bool PreviewSkin(Actor __0, ActorSkin __1)
         {
-            if (__0 && CatalogAccess.Skin(__1)) CatalogPreview.Show(__0.transform, __1);
+            if (!__0) return true;
+            if (!CatalogAccess.Skin(__1)) return false;
+            CatalogPreview.Show(__0.transform, __1);
+            return true;
         }
 
         // The stock automatic tag is already in the catalog. Preserve the
@@ -191,10 +194,7 @@ namespace RavenfieldMemory
         }
 
         // Also cover assignments changed after PLAY by other plugins.
-        static void InGameSkin(ActorSkin __1)
-        {
-            if (__1 != null && (__1.characterSkin == null || !__1.characterSkin.mesh)) Catalog.EnsureHydrated(__1);
-        }
+        static bool InGameSkin(ActorSkin __1) { return CatalogAccess.Skin(__1); }
 
         internal static void IncludeSelection(HashSet<Package> selected)
         {
